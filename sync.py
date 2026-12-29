@@ -42,7 +42,8 @@ for i,a in enumerate(A):
         b=max(x for x in (day(a[5]),odate.get(a[1]),'0001-01-01') if x); wait=max(0,(today-dt.date.fromisoformat(b)).days) if b>'0001-01-02' else None
         if wait is not None and wait>=3: todo.append('発送待ち%d日'%wait)
     if s[1] and s[6] not in('','OK'): todo.append(s[6])
-    if st=='発送済' and not s[5]: todo.append('メール未送信')
+    # メールは追跡番号を入れた翌朝9時ごろに自動で送る。10時を過ぎても未送信なら知らせる
+    if st=='発送済' and not s[5] and day(m[4]) and NOW.replace(tzinfo=None)>dt.datetime.fromisoformat(day(m[4]))+dt.timedelta(days=1,hours=10): todo.append('メール未送信')
     ids[a[0]]=st
     rows.append(dict(id=a[0],order=a[1],status=st,todo='、'.join(todo),method=a[3],items=m[0],gifts=m[1],qty=num(m[2]),
         area='国内' if j[0]=='日本' else '海外',order_date=odate.get(a[1]),start=day(a[5]),shipped=day(m[4]),tracking=m[3],url=m[5] if str(m[5]).startswith('https://') else '',mailed=s[5],wait=wait,other=m[7]))

@@ -11,6 +11,7 @@ function start(DATA) {
   };
   dash.draw('title', (el) => { el.textContent = DATA.title; });
   if (/^https:\/\/docs\.google\.com\//.test(DATA.sheet || '')) document.getElementById('gz-sheet').href = DATA.sheet;
+  if (/^https:\/\/script\.google\.com\//.test(DATA.work || '')) { const w = document.getElementById('gz-work'); w.href = DATA.work; document.getElementById('work').hidden = false; }
 
 const $$ = (s) => document.querySelectorAll(s);
 const state = {st: '', td: '', q: '', m: ''};

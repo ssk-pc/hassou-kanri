@@ -88,3 +88,5 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font:16px/1.6 var
 .a4 .work{display:flex;flex-wrap:wrap;gap:.4em 1.6em;margin-top:1em;font-size:.85em}
 @page{size:A4 portrait;margin:10mm}
 @media print{html,body{background:#fff!important}#app,#lock{display:none!important}#sheet{position:static}.a4{break-after:page;-webkit-print-color-adjust:exact;print-color-adjust:exact}.a4:last-child{break-after:auto}}
+
+.gz a.gz-go,a.gz-go{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:8px;background:var(--color-fg);color:var(--color-bg)!important;font-weight:600;text-decoration:none}@media print{#work{display:none}}
