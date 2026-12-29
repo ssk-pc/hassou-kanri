@@ -60,6 +60,19 @@
 </div>
 <p class="gz-sub" style="margin-top:12px">一覧に出ない入力：注文番号か商品がない行 <b data-draw="half" data-source="sync" data-field="half" data-row="0">—</b>行、発送IDが合わない追跡番号 <b data-draw="lost" data-source="sync" data-field="lost" data-row="0">—</b>行</p>
 </section>
+<section class="gz-card" id="pick">
+<h2>ピッキングと印刷</h2>
+<p class="gz-sub">商品をまとめて集め、「振り分け」の発送IDごとに配ります。行を押すと、集めた印が付きます（この端末だけに残ります）。</p>
+<div class="gz-tools">
+<label class="gz-chk"><input type="checkbox" id="pk-all"> 発送日前の注文も含める</label>
+<button type="button" id="pk-list">集品表を印刷</button>
+<button type="button" id="pk-slips">注文票をまとめて印刷</button>
+<button type="button" id="pk-reset">印を消す</button>
+</div>
+<p class="gz-sub" id="pk-sum"></p>
+<table class="pk"><thead><tr><th>集めた</th><th>商品</th><th class="n">数量</th><th>振り分け</th></tr></thead><tbody id="pk-rows"></tbody></table>
+<p class="gz-sub">注文票は1注文につきA4で1枚です。氏名と宛先は載りません。必要なときは、スプレッドシートの「注文票（SSK側）」を印刷してください。</p>
+</section>
 <section class="gz-card" id="parcels" style="scroll-margin-top:12px">
 <h2>荷物の一覧</h2>
 <p class="gz-sub" data-draw="shown" data-source="orders">—</p>
@@ -69,13 +82,13 @@
 <button type="button" id="gz-clear">絞り込みを解除</button>
 </div>
 <div class="gz-scroll"><table class="gz-main" data-source="orders" data-row-key="id">
-<thead><tr><th data-field="id">発送ID</th><th data-field="status">状態</th><th data-field="todo">要対応</th><th data-field="items">内容</th><th data-field="method">配送方法</th><th data-field="tracking">追跡番号</th><th data-field="shipped">発送日</th><th data-field="start">発送開始日</th></tr></thead>
+<thead><tr><th data-field="id">発送ID</th><th data-field="status">状態</th><th data-field="todo">要対応</th><th data-field="items">内容</th><th data-field="method">配送方法</th><th data-field="tracking">追跡番号</th><th data-field="shipped">発送日</th><th data-field="start">発送開始日</th><th>注文票</th></tr></thead>
 <tbody data-draw="rows"></tbody></table></div>
 <p class="gz-empty" id="gz-none" hidden>まだ注文が入力されていません。スプレッドシートに入力すると、次の取り込みで表示されます。</p>
 <p class="gz-empty" id="gz-nohit" hidden>条件に合う荷物はありません。</p>
 <p class="gz-empty" id="gz-err" hidden>データを読み込めませんでした。画面を開き直してください。</p>
 </section>
-<div class="gz-two">
+<div class="gz-stack">
 <section class="gz-card" id="daily" data-embeddable>
 <h2>直近14日の注文と発送</h2>
 <p class="gz-sub">注文は注文日、発送は発送日で数えます。注文日が空欄の注文は含みません。</p>
@@ -83,16 +96,17 @@
 <div data-draw="daily" data-source="daily" class="gz-bars"></div>
 </section>
 <section class="gz-card" id="need" data-embeddable>
-<h2>これから必要な商品</h2>
-<p class="gz-sub">未発送の注文に必要な数です。多い順に20品目まで表示します。</p>
-<table data-source="products" data-row-key="code">
-<thead><tr><th data-field="product">商品</th><th data-field="design">柄</th><th class="n" data-field="need">未発送</th><th class="n" data-field="ready">うち発送待ち</th></tr></thead>
-<tbody data-draw="need"></tbody></table>
-<p class="gz-empty" id="gz-noneed" hidden>未発送の注文はありません。</p>
+<h2>商品ごとの出荷累計</h2>
+<p class="gz-sub">注文の数量を商品ごとに合計しています。商品名を押すと柄ごとの数が出ます。御朱印5種セットは単品と分けて数えます。</p>
+<div class="gz-tools"><button type="button" id="gz-open" aria-pressed="false">すべての柄を表示</button></div>
+<table class="gz-prod" data-source="products" data-row-key="code">
+<thead><tr><th data-field="product">商品</th><th class="n" data-field="total">注文累計</th><th class="n" data-field="done">出荷済</th><th class="n" data-field="need">未出荷</th><th class="n" data-field="ready">うち発送待ち</th></tr></thead>
+<tbody data-draw="prod"></tbody></table>
 </section>
 </div>
 </div>
 </div>
+<div id="sheet" hidden></div>
 <script src="app.js"></script>
 <script src="lock.js"></script>
 </body>

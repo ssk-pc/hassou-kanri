@@ -50,6 +50,7 @@ dash.draw('rows', (el) => {
     const tk = cell('', 'nw');
     if (r.tracking && /^https:\/\//.test(r.url)) { const a = document.createElement('a'); a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = r.tracking; tk.append(a); } else tk.textContent = r.tracking;
     tr.append(cell(r.id), st, cell(r.todo, r.todo ? 'warn' : ''), cell(r.items), cell(r.method, 'nw'), tk, cell(md(r.shipped), 'nw'), cell(md(r.start), 'nw'));
+    const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'pb'; pb.textContent = '印刷'; pb.setAttribute('aria-label', '注文' + r.order + 'の注文票を印刷'); pb.onclick = () => window.printOrder(r.order); const pt = document.createElement('td'); pt.append(pb); tr.append(pt);
     ['発送ID', '状態', '要対応', '内容', '配送方法', '追跡番号', '発送日', '発送開始日'].forEach((l, i) => { tr.children[i].dataset.l = l; });
     return tr;
   }));
@@ -67,18 +68,28 @@ dash.draw('daily', (el) => {
   }));
 });
 $$('.gz-key i').forEach((e) => { e.style.background = dash.colors[e.dataset.c]; });
-dash.draw('need', (el) => {
-  const d = dash.data('products');
-  el.replaceChildren(...(d.status === 'ok' ? d.data : []).filter((r) => r.need > 0).sort((a, b) => b.need - a.need).slice(0, 20).map((r) => {
-    const tr = document.createElement('tr'); tr.dataset.key = encodeURIComponent(r.code); tr.append(cell(r.product), cell(r.design, 'nw'), cell(r.need, 'n'), cell(r.ready, 'n')); return tr;
-  }));
+const shut = new Set(), opened = new Set();
+let allOpen = false;
+dash.draw('prod', (el) => {
+  const d = dash.data('products'), rows = d.status === 'ok' ? d.data : [];
+  const add = (list) => list.reduce((a, r) => [a[0] + r.need + r.done, a[1] + r.done, a[2] + r.need, a[3] + r.ready], [0, 0, 0, 0]);
+  const line = (first, nums, cls) => { const tr = document.createElement('tr'); tr.className = cls; tr.append(first, ...nums.map((n) => cell(n.toLocaleString('ja-JP'), 'n'))); return tr; };
+  const out = rows.length ? [line(cell('合計（非売品を除く）'), add(rows.filter((r) => r.kind !== '非売品')), 'g z')] : [];
+  [...new Set(rows.map((r) => r.product))].forEach((p) => {
+    const list = rows.filter((r) => r.product === p), on = allOpen ? !shut.has(p) : opened.has(p);
+    const td = cell(''), b = document.createElement('button'); b.type = 'button'; b.textContent = p; b.setAttribute('aria-expanded', String(on));
+    b.onclick = () => { const s = allOpen ? shut : opened; if (s.has(p)) s.delete(p); else s.add(p); dash.draw('prod'); };
+    td.append(b); out.push(line(td, add(list), 'g'));
+    if (on) list.forEach((r) => { const tr = line(cell(r.design), [r.need + r.done, r.done, r.need, r.ready], 'd'); tr.dataset.key = encodeURIComponent(r.code); out.push(tr); });
+  });
+  el.replaceChildren(...out);
 });
+$$('#gz-open').forEach((b) => b.addEventListener('click', () => { allOpen = !allOpen; shut.clear(); opened.clear(); b.setAttribute('aria-pressed', String(allOpen)); dash.draw('prod'); }));
 const notes = () => {
-  const d = dash.data('orders'), p = dash.data('products'), ok = d.status === 'ok';
+  const d = dash.data('orders'), ok = d.status === 'ok';
   $$('#gz-none').forEach((e) => { e.hidden = !(ok && !d.data.length); });
   $$('#gz-nohit').forEach((e) => { e.hidden = !(ok && d.data.length && !hits().length); });
   $$('#gz-err').forEach((e) => { e.hidden = d.status !== 'error'; });
-  $$('#gz-noneed').forEach((e) => { e.hidden = !(p.status === 'ok' && !p.data.some((r) => r.need > 0)); });
 };
 const apply = () => {
   $$('[data-st]').forEach((b) => b.setAttribute('aria-pressed', String(!state.td && b.dataset.st === state.st)));
@@ -93,5 +104,76 @@ $$('#gz-q').forEach((e) => e.addEventListener('input', () => { state.q = e.value
 $$('#gz-m').forEach((e) => e.addEventListener('change', () => { state.m = e.value; apply(); }));
 $$('#gz-clear').forEach((e) => e.addEventListener('click', () => { Object.assign(state, {st: '', td: '', q: '', m: ''}); $$('#gz-q,#gz-m').forEach((i) => { i.value = ''; }); apply(); }));
 dash.onData(notes);
+  // ---- ピッキングと印刷（GitHub版だけの機能） ----
+  {
+    const $ = (id) => document.getElementById(id);
+    const h = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter((k) => k != null && k !== '')); return e; };
+    const en = Object.fromEntries((DATA.english || []).map((r) => [r.ja, r.en]));
+    const pos = Object.fromEntries(DATA.products.map((p, i) => [p.code, i])), prod = Object.fromEntries(DATA.products.map((p) => [p.code, p]));
+    const parcel = Object.fromEntries(DATA.orders.map((o) => [o.id, o]));
+    const day = DATA.sync[0] ? DATA.sync[0].today : '';
+    const jp = (s) => s ? s.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, '$1/$2/$3') : '';
+    // 非売品も1行として数える
+    const expand = (list) => list.flatMap((l) => [l, ...l.gifts.map((g) => ({ id: l.id, order: l.order, code: g, product: prod[g] ? prod[g].product : g, design: prod[g] ? prod[g].design : '', qty: l.qty, gift: true }))]);
+    const merge = (list) => { const m = new Map(); list.forEach((l) => { const k = l.id + '|' + l.code; if (m.has(k)) m.get(k).qty += l.qty; else m.set(k, { ...l }); }); return [...m.values()].sort((a, b) => (pos[a.code] ?? 999) - (pos[b.code] ?? 999)); };
+    const target = () => { const ok = $('pk-all').checked ? ['発送待ち', '発送日前'] : ['発送待ち']; return DATA.lines.filter((l) => parcel[l.id] && ok.includes(parcel[l.id].status)); };
+    const totals = () => {
+      const m = new Map();
+      merge(expand(target())).forEach((l) => { if (!m.has(l.code)) m.set(l.code, { ...l, qty: 0, to: [] }); const t = m.get(l.code); t.qty += l.qty; t.to.push(l.id + '×' + l.qty); });
+      return [...m.values()];
+    };
+    const KEY = 'ssk-pick'; let marks = {};
+    try { marks = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* 保存できない端末 */ }
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* 表示は続ける */ } };
+    const draw = () => {
+      const list = totals(), orders = [...new Set(target().map((l) => l.order))];
+      $('pk-sum').textContent = list.length ? orders.length + '注文、' + list.length + '種類、合計' + list.reduce((a, l) => a + l.qty, 0) + '点（非売品を含む）' : '対象の注文はありません。';
+      $('pk-slips').textContent = '注文票をまとめて印刷（' + orders.length + '枚）';
+      $('pk-slips').disabled = $('pk-list').disabled = !list.length;
+      $('pk-rows').replaceChildren(...list.map((l) => {
+        // 数量か配り先が変わったら、印は自動で外れる
+        const sig = l.to.join('、'), on = marks[l.code] === sig;
+        const box = h('input'); box.type = 'checkbox'; box.checked = on; box.setAttribute('aria-label', l.product + ' ' + l.design + 'を集めた');
+        const tr = h('tr', on ? 'on' : '', h('td', '', box), h('td', '', h('b', '', l.product), h('br'), l.design), h('td', 'n q', String(l.qty)), h('td', '', sig));
+        tr.onclick = () => { if (marks[l.code] === sig) delete marks[l.code]; else marks[l.code] = sig; save(); draw(); };
+        return tr;
+      }));
+    };
+    const table = (heads, rows) => h('table', '', h('thead', '', h('tr', '', ...heads.map((x) => h('th', '', ...[].concat(x))))), h('tbody', '', ...rows));
+    const slip = (order) => {
+      const parcels = DATA.orders.filter((o) => o.order === order), sea = parcels.some((p) => p.area === '海外');
+      const L = (ja, e) => sea ? [ja, h('small', '', e)] : [ja];
+      const lines = merge(expand(DATA.lines.filter((l) => l.order === order)));
+      const name = (l) => { const a = [l.product, l.design].filter(Boolean).join('　'); return sea ? [a, h('small', '', [en[l.product] || l.product, en[l.design] || l.design].join(' - '))] : [a]; };
+      const field = (ja, e, v) => h('div', 'f', h('span', '', ...L(ja, e)), h('b', '', v || ''));
+      const p0 = parcels[0] || {};
+      return h('div', 'a4', h('div', 'in',
+        h('div', 'top', h('div', '', h('h1', '', sea ? '注文票 / Order Slip' : '注文票'), h('div', 'no', h('span', '', ...L('注文番号', 'Order No.')), h('b', '', order))), h('div', 'from', DATA.sender ? DATA.sender.ja : '', sea && DATA.sender ? h('small', '', DATA.sender.en) : '')),
+        h('div', 'fs', field('注文日', 'Order date', jp(p0.order_date)), field('お名前', 'Name', ''), field('合計点数', 'Total items', String(lines.filter((l) => !l.gift).reduce((a, l) => a + l.qty, 0)))),
+        ...parcels.map((p) => h('section', '',
+          h('h2', '', p.id, h('span', '', ...L('配送方法 ' + p.method, 'Carrier: ' + ({ 'ネコポス': 'Yamato Nekopos', '佐川急便': 'Sagawa Express' }[p.method] || p.method))), h('span', '', ...L('追跡番号 ' + (p.tracking || '＿＿＿＿＿＿＿＿'), 'Tracking No.')), p.shipped ? h('span', '', ...L('発送日 ' + jp(p.shipped), 'Shipped on')) : ''),
+          table([L('確認', 'Check'), L('商品', 'Item'), L('商品コード', 'Code'), L('数量', 'Qty')], lines.filter((l) => l.id === p.id).map((l) => h('tr', '', h('td', 'c', '□'), h('td', '', ...name(l)), h('td', 'code', l.code), h('td', 'q', String(l.qty)))))
+        )),
+        h('div', 'work', h('span', '', ...L('検品者 ＿＿＿＿＿＿', 'Checked by')), h('span', '', ...L('検品日 ＿＿＿＿＿＿', 'Date')), ...parcels.filter((p) => /未入力|ネコポス可否/.test(p.todo)).map((p) => h('span', '', '要確認：' + p.id + ' ' + p.todo.split('、').filter((x) => !/^発送待ち/.test(x)).join('、'))), parcels[0] && parcels[0].other ? h('span', '', '同じ方の別注文：' + parcels[0].other) : ''),
+      ));
+    };
+    const listPage = () => h('div', 'a4', h('div', 'in',
+      h('div', 'top', h('div', '', h('h1', '', '集品表')), h('div', 'from', jp(day) + ' 取り込み分')), h('p', '', $('pk-sum').textContent),
+      table(['集めた', '商品', '柄', '数量', '振り分け（発送ID×個数）'], totals().map((l) => h('tr', '', h('td', 'c', '□'), h('td', '', l.product), h('td', '', l.design), h('td', 'q', String(l.qty)), h('td', '', l.to.join('、')))))));
+    // A4の1ページに収まるまで文字を小さくする。読めない大きさになる場合だけ次のページへ続ける
+    const fit = (page, min) => { const box = page.firstChild; let s = 15; for (; s >= min; s -= 0.5) { box.style.fontSize = s + 'px'; if (box.offsetHeight <= page.clientHeight) return true; } page.classList.add('long'); box.style.fontSize = Math.max(min, 9) + 'px'; return false; };
+    const print = (pages, title, min) => {
+      const sheet = $('sheet'); sheet.replaceChildren(...pages); sheet.hidden = false; pages.forEach((p) => fit(p, min));
+      const old = document.title; document.title = title;
+      addEventListener('afterprint', () => { document.title = old; }, { once: true });
+      window.print();
+    };
+    window.printOrder = (order) => print([slip(order)], '注文票_' + order, 6.5);
+    $('pk-slips').onclick = () => print([...new Set(target().map((l) => l.order))].map(slip), '注文票_' + day, 6.5);
+    $('pk-list').onclick = () => print([listPage()], '集品表_' + day, 8);
+    $('pk-reset').onclick = () => { marks = {}; save(); draw(); };
+    $('pk-all').onchange = draw;
+    draw();
+  }
 
 }

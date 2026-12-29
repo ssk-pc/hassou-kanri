@@ -5,8 +5,8 @@ from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 here=os.path.dirname(os.path.abspath(__file__)); src=sys.argv[1]
 cfg=json.load(open(os.path.join(here,'config.json')))
-data={n:json.load(open(os.path.join(src,n+'.json'),encoding='utf-8'))['rows'] for n in('orders','products','sync')}
-data.update(title=os.environ.get('PAGE_TITLE','発送状況'),sheet=os.environ.get('SHEET_URL',''))
+data={n:json.load(open(os.path.join(src,n+'.json'),encoding='utf-8'))['rows'] for n in('orders','products','sync','lines','english')}
+data.update(title=os.environ.get('PAGE_TITLE','発送状況'),sheet=os.environ.get('SHEET_URL',''),sender=dict(ja=os.environ.get('SENDER_JA',''),en=os.environ.get('SENDER_EN','')))
 pub=serialization.load_der_public_key(base64.b64decode(cfg['pub']))
 key=AESGCM.generate_key(256); iv=os.urandom(12); e=lambda b:base64.b64encode(b).decode()
 ct=AESGCM(key).encrypt(iv,json.dumps(data,ensure_ascii=False).encode(),None)
