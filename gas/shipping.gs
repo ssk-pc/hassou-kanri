@@ -58,7 +58,7 @@ function pageData() {
     };
   });
   return {
-    today: ymd_(new Date()), title: SpreadsheetApp.getActive().getName(), parcels: parcels, live: cfg['送信モード'] === '本番', testTo: String(cfg['テスト送信先'] || ''), auto: autoOn_(),
+    today: ymd_(new Date()), title: SpreadsheetApp.getActive().getName(), parcels: parcels, live: cfg['送信モード'] === '本番', testTo: String(cfg['テスト送信先'] || ''), auto: autoOn_(), eta: ymd_(cfg['御朱印の入荷予定日（目安）']), arrived: ymd_(cfg['御朱印の入荷日']),
     cfg: {
       name: String(cfg['発送元（日本語）'] || ''), zip: String(cfg['発送元 郵便番号'] || ''), addr: String(cfg['発送元 住所'] || ''), tel: String(cfg['発送元 電話番号'] || ''),
       yCode: digits_(cfg['ヤマト 請求先顧客コード']), yClass: digits_(cfg['ヤマト 請求先分類コード']), yFare: digits_(cfg['ヤマト 運賃管理番号']), sCode: digits_(cfg['佐川 お客様コード']),
@@ -85,6 +85,14 @@ function clearTracking(id) { return write_([{ id: id }], () => ({ '追跡番号'
 function saveMethod(id, method) {
   if (['ネコポス', '佐川急便', 'OCS'].indexOf(method) < 0) throw new Error('配送方法を確認してください');
   return write_([{ id: id }], () => ({ '配送方法の変更': method }));
+}
+/** 御朱印が届いた日を設定に入れる。入荷待ちの荷物が発送待ちに変わる */
+function setArrived(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('入荷日を確認してください');
+  const s = sheet_(SHEET.set), i = s.getDataRange().getValues().findIndex(r => r[0] === '御朱印の入荷日');
+  if (i < 0) throw new Error('設定に「御朱印の入荷日」の欄がありません');
+  s.getRange(i + 1, 2).setValue(Utilities.parseDate(date, TZ, 'yyyy-MM-dd')); SpreadsheetApp.flush();
+  return pageData();
 }
 function markCsv(ids) { return write_(ids.map(id => ({ id: id })), (r, now) => ({ [COL.csv]: now })); }
 
@@ -343,6 +351,8 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
 <div id="all" hidden>
 <div class="row"><label><input type="checkbox" id="early"> 発送開始日前の注文も含める</label><label>発送日 <input type="date" id="day"></label><button id="again">最新の内容に更新</button></div>
 
+<section id="stock"><h2>御朱印の入荷待ち</h2><p id="stk"></p><div class="row"><button id="come"></button></div></section>
+
 <section id="chk"><h2>ネコポスか佐川急便かを選ぶ</h2><p class="mut">梱包して、厚み3cm・重さ1kg・長辺34cm・3辺合計60cm以内ならネコポスです。選ぶと、下の送り状CSVに入ります。</p><ul></ul></section>
 
 <section><h2>1 送り状CSVを作る</h2><p class="mut">配送会社ごとにダウンロードし、各社の送り状ソフトに取り込みます。一度作った荷物は、次から外れます。</p>
@@ -433,12 +443,14 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
   }
 
   /* ---- 表示 ---- */
-  var early = function (p) { return $('early').checked || p.status !== '発送日前'; };
+  var early = function (p) { return p.status !== '入荷待ち' && ($('early').checked || p.status !== '発送日前'); };
   var open = function () { return D.parcels.filter(function (p) { return !p.no && p.status !== '入力不備' && early(p); }); };
   var item = function (p) { return p.lines.map(function (l) { return l.name + ' ' + l.design + '×' + l.qty; }).join('、'); };
   var info = function (p, extra) { return el('div', '', el('b', '', p.id + '　' + p.name), el('div', 's', item(p)), extra); };
   function draw() {
     if (!D) return; $('all').hidden = false; $('ttl').textContent = '発送作業（' + D.title + '）'; if (!$('day').value) $('day').value = D.today;
+    var st = D.parcels.filter(function (p) { return p.status === '入荷待ち'; }); $('stock').hidden = !st.length;
+    if (st.length) { $('stk').textContent = st.length + '件の荷物が、御朱印の入荷を待っています（' + (D.eta ? D.eta.replace(/^\d+-0?(\d+)-0?(\d+)$/, '$1/$2') + 'ごろの予定' : '予定日は未定') + '）。届くまで、下の送り状と追跡番号の欄には出ません。'; $('come').textContent = '御朱印が届いた（' + $('day').value.replace(/^\d+-0?(\d+)-0?(\d+)$/, '$1/$2') + 'で記録）'; }
     var ck = open().filter(function (p) { return p.check; }); $('chk').hidden = !ck.length;
     $('chk').querySelector('ul').replaceChildren.apply($('chk').querySelector('ul'), ck.map(function (p) { return el('li', 'w', info(p), el('div', 'act', btn('ネコポス', function () { run('保存しています…', p.id + ' をネコポスにしました。', ['saveMethod', p.id, 'ネコポス']); }), btn('佐川急便', function () { run('保存しています…', p.id + ' を佐川急便にしました。', ['saveMethod', p.id, '佐川急便']); }))); }));
     $('cars').replaceChildren.apply($('cars'), CARS.map(function (c) {
@@ -477,6 +489,8 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
   }
   $('early').onchange = $('redo').onchange = draw; $('again').onclick = function () { run('読み込んでいます…', '最新の内容です。', ['pageData']); };
   $('file').onchange = function () { var fs = [].slice.call($('file').files); Promise.all(fs.map(function (f) { return f.arrayBuffer(); })).then(function (bs) { try { got = [].concat.apply([], bs.map(function (b) { return read(text(b)); })); showGot(); say(got.length ? got.filter(function (g) { return !g.why; }).length + '件を登録できます。内容を確かめてください。' : '追跡番号の入った行がありません。', !got.length); } catch (e) { got = []; showGot(); say(e.message, true); } $('file').value = ''; }); };
+  $('day').onchange = draw;
+  $('come').onclick = function () { run('記録しています…', '入荷を記録しました。御朱印の荷物が発送待ちになりました。間違えたときは、「設定・使い方」の「御朱印の入荷日」を空欄に戻します。', ['setArrived', $('day').value]); };
   $('put').onclick = function () { var r = got.filter(function (g) { return !g.why; }).map(function (g) { return { id: g.id, no: g.no, date: g.date }; }); run('登録しています…', r.length + '件の追跡番号を登録しました。', ['saveTracking', r]).then(function (ok) { if (ok) { got = []; showGot(); } }); };
   $('keep').onclick = function () { var r = typed(); if (!$('day').value) { say('発送日を入れてください。', true); return; } run('保存しています…', r.length + '件の追跡番号を登録しました。', ['saveTracking', r]); };
   $('auto').onclick = function () { run('変更しています…', function (on) { D.auto = on; draw(); return on ? '自動送信を始めました。' : '自動送信を止めました。'; }, [D.auto ? 'stopAuto' : 'startAuto']); };

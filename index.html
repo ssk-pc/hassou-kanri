@@ -45,8 +45,14 @@
 <button class="gz-step" type="button" data-st="" aria-pressed="true"><span>すべて</span><b data-draw="all" data-source="counts" data-field="all" data-row="0">—</b><small>荷物の数</small></button>
 <button class="gz-step" type="button" data-st="入力不備" aria-pressed="false"><span><i class="gz-dot bad"></i>入力不備</span><b data-draw="bad" data-source="counts" data-field="bad" data-row="0">—</b><small>運営側の修正待ち</small></button>
 <button class="gz-step" type="button" data-st="発送日前" aria-pressed="false"><span><i class="gz-dot"></i>発送日前</span><b data-draw="before" data-source="counts" data-field="before" data-row="0">—</b><small>発送開始日を待つ</small></button>
+<button class="gz-step" type="button" data-st="入荷待ち" aria-pressed="false"><span><i class="gz-dot stock"></i>入荷待ち</span><b data-draw="stock" data-source="counts" data-field="stock" data-row="0">—</b><small>御朱印が届くのを待つ</small></button>
 <button class="gz-step" type="button" data-st="発送待ち" aria-pressed="false"><span><i class="gz-dot wait"></i>発送待ち</span><b data-draw="ready" data-source="counts" data-field="ready" data-row="0">—</b><small>SSKが発送する</small></button>
 <button class="gz-step" type="button" data-st="発送済" aria-pressed="false"><span><i class="gz-dot done"></i>発送済</span><b data-draw="done" data-source="counts" data-field="done" data-row="0">—</b><small>追跡番号あり</small></button>
+</section>
+<section class="gz-card" id="arrive" hidden>
+<h2>御朱印の入荷待ち</h2>
+<p data-draw="arrive" data-source="orders">—</p>
+<p class="gz-sub" data-draw="arrivelist" data-source="products">—</p>
 </section>
 <section class="gz-card" id="todo">
 <h2>対応が必要なもの</h2>
@@ -55,6 +61,7 @@
 <button type="button" data-td="入力不備" aria-pressed="false">入力の修正<b data-draw="bad" data-source="counts" data-field="bad" data-row="0">—</b></button>
 <button type="button" data-td="ネコポス可否" aria-pressed="false">ネコポス可否の確認<b data-draw="neko" data-source="counts" data-field="neko" data-row="0">—</b></button>
 <button type="button" data-td="発送待ち" aria-pressed="false">3日以上の発送待ち<b data-draw="late" data-source="counts" data-field="late" data-row="0">—</b></button>
+<button type="button" data-td="入荷予定日" aria-pressed="false">御朱印の入荷の遅れ<b data-draw="slow" data-source="counts" data-field="slow" data-row="0">—</b></button>
 <button type="button" data-td="追跡番号" aria-pressed="false">追跡番号の誤り<b data-draw="track" data-source="counts" data-field="track" data-row="0">—</b></button>
 <button type="button" data-td="メール未送信" aria-pressed="false">発送メール未送信<b data-draw="mail" data-source="counts" data-field="mail" data-row="0">—</b></button>
 </div>
@@ -69,7 +76,7 @@
 <h2>ピッキングと印刷</h2>
 <p class="gz-sub">商品をまとめて集め、「振り分け」の発送IDごとに配ります。行を押すと、集めた印が付きます（この端末だけに残ります）。</p>
 <div class="gz-tools">
-<label class="gz-chk"><input type="checkbox" id="pk-all"> 発送日前の注文も含める</label>
+<label class="gz-chk"><input type="checkbox" id="pk-all"> 発送日前の注文も含める（御朱印の入荷待ちは除く）</label>
 <button type="button" id="pk-list">集品表を印刷</button>
 <button type="button" id="pk-slips">注文票をまとめて印刷</button>
 <button type="button" id="pk-reset">印を消す</button>

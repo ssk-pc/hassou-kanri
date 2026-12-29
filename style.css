@@ -16,7 +16,7 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font:16px/1.6 var
 .gz p{margin:0}
 .gz-sub{color:var(--color-fg-muted);font-size:14px}
 .gz-lead{font-size:16px;margin-top:6px!important}
-.gz-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.gz-steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
 .gz button{font:inherit;color:inherit;cursor:pointer}
 .gz button:focus-visible,.gz input:focus-visible,.gz select:focus-visible,.gz a:focus-visible{outline:2px solid var(--color-fg);outline-offset:2px}
 .gz-step{display:grid;gap:2px;text-align:left;padding:14px;background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius)}
@@ -25,7 +25,7 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font:16px/1.6 var
 .gz-step small{font-size:13px;color:var(--color-fg-muted)}
 .gz-step[aria-pressed=true],.gz-todo button[aria-pressed=true]{border-color:var(--color-fg);box-shadow:inset 0 0 0 1px var(--color-fg)}
 .gz-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--color-fg-muted)}
-.gz-dot.bad{background:var(--color-bad)}.gz-dot.wait{background:var(--color-warn)}.gz-dot.done{background:var(--color-ok)}
+.gz-dot.bad{background:var(--color-bad)}.gz-dot.wait{background:var(--color-warn)}.gz-dot.done{background:var(--color-ok)}.gz-dot.stock{background:#8a74c4}
 .gz-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:18px}
 .gz-todo{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .gz-todo button{min-height:44px;padding:8px 14px;background:var(--color-bg);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);font-size:14px}
@@ -50,11 +50,11 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font:16px/1.6 var
 .gz-pair i::after{content:'';display:block;height:var(--h);background:var(--c);border-radius:2px 2px 0 0}
 .gz-key{display:flex;gap:16px;font-size:14px;margin-top:8px}.gz-key i{display:inline-block;width:12px;height:12px;margin-right:6px;border-radius:2px;vertical-align:-1px}
 .gz a{color:inherit}
+@media(max-width:900px){.gz-steps{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){.gz-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.gz-day:nth-child(even) span{visibility:hidden}}
 @media(max-width:640px){
 .gz{gap:14px}.gz h1{font-size:25px}.gz-card{padding:14px}
 .gz-steps{gap:8px}.gz-step{padding:11px 12px}.gz-step b{font-size:28px}
-.gz-step:first-child{grid-column:1/-1;grid-template-columns:auto auto 1fr;align-items:baseline;gap:10px}
 .gz-todo{display:grid}.gz-todo button{display:flex;justify-content:space-between;align-items:center;text-align:left;font-size:15px}
 .gz-tools input,.gz-tools select{flex:1 1 100%;font-size:16px}.gz-tools button{flex:1 1 100%}
 .gz-scroll{overflow:visible}.gz #need th{white-space:normal}.gz #need th,.gz #need td{padding-right:6px;font-size:13px}
@@ -70,7 +70,7 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font:16px/1.6 var
 }
 
 /* ピッキングと印刷 */
-.gz-chk{display:flex;gap:8px;align-items:center;min-height:44px;font-size:15px}.gz-chk{white-space:nowrap}.gz .gz-tools .gz-chk input,.pk input{flex:none;width:22px;height:22px;min-height:0;padding:0;margin:0}
+.gz-chk{display:flex;gap:8px;align-items:center;min-height:44px;font-size:15px}.gz-chk{flex:0 1 auto}.gz .gz-tools .gz-chk input,.pk input{flex:none;width:22px;height:22px;min-height:0;padding:0;margin:0}
 .gz button:disabled{opacity:.45;cursor:default}
 .pk tr{cursor:pointer}.pk .q{font-size:22px;font-weight:700;line-height:1.2}.pk tr.on td{opacity:.45;text-decoration:line-through}.pk td:first-child{width:62px}.pk td:last-child{overflow-wrap:anywhere}
 .pb{min-height:44px;padding:6px 12px;background:none;border:1px solid var(--color-border-line);border-radius:8px}
@@ -90,3 +90,4 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font:16px/1.6 var
 @media print{html,body{background:#fff!important}#app,#lock{display:none!important}#sheet{position:static}.a4{break-after:page;-webkit-print-color-adjust:exact;print-color-adjust:exact}.a4:last-child{break-after:auto}}
 
 .gz a.gz-go,a.gz-go{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:8px;background:var(--color-fg);color:var(--color-bg)!important;font-weight:600;text-decoration:none}@media print{#work{display:none}}
+.a4 h2 .hold{border:1.5px solid #000;padding:.1em .5em;font-weight:700}
