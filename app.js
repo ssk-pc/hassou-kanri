@@ -161,13 +161,19 @@ dash.onData(notes);
       const L = (ja, e) => sea ? [ja, h('small', '', e)] : [ja];
       const lines = merge(expand(DATA.lines.filter((l) => l.order === order)));
       const name = (l) => { const a = [l.product, l.design].filter(Boolean).join('　'); return sea ? [a, h('small', '', [en[l.product] || l.product, en[l.design] || l.design].join(' - '))] : [a]; };
-      const field = (ja, e, v) => h('div', 'f', h('span', '', ...L(ja, e)), h('b', '', v || ''));
+      const field = (ja, e, v) => h('div', 'f', h('span', '', ...L(ja, e)), h('b', '', ...[].concat(v || '')));
+      // 商品と非売品を分けて数える。箱に入れる実際の数と合わせるため
+      const count = (ls) => {
+        const n = ls.filter((l) => !l.gift).reduce((a, l) => a + l.qty, 0), g = ls.filter((l) => l.gift).reduce((a, l) => a + l.qty, 0);
+        const ja = g ? '商品' + n + '＋非売品' + g + '＝計' + (n + g) + '点' : n + '点';
+        return sea ? [ja, h('small', '', g ? 'Items ' + n + ' + Free gifts ' + g + ' = ' + (n + g) : 'Total ' + n)] : [ja];
+      };
       const p0 = parcels[0] || {};
       return h('div', 'a4', h('div', 'in',
         h('div', 'top', h('div', '', h('h1', '', sea ? '注文票 / Order Slip' : '注文票'), h('div', 'no', h('span', '', ...L('注文番号', 'Order No.')), h('b', '', order))), h('div', 'from', DATA.sender ? DATA.sender.ja : '', sea && DATA.sender ? h('small', '', DATA.sender.en) : '')),
-        h('div', 'fs', field('注文日', 'Order date', jp(p0.order_date)), field('お名前', 'Name', ''), field('合計点数', 'Total items', String(lines.filter((l) => !l.gift).reduce((a, l) => a + l.qty, 0)))),
+        h('div', 'fs', field('注文日', 'Order date', jp(p0.order_date)), field('お名前', 'Name', ''), field('合計点数', 'Total items', count(lines))),
         ...parcels.map((p) => h('section', '',
-          h('h2', '', p.id, h('span', '', ...L('配送方法 ' + p.method, 'Carrier: ' + ({ 'ネコポス': 'Yamato Nekopos', '佐川急便': 'Sagawa Express' }[p.method] || p.method))), h('span', '', ...L('追跡番号 ' + (p.tracking || '＿＿＿＿＿＿＿＿'), 'Tracking No.')), p.shipped ? h('span', '', ...L('発送日 ' + jp(p.shipped), 'Shipped on')) : '', p.status === '入荷待ち' ? h('span', 'hold', ...L('入荷待ち（' + jp(p.start).replace(/^\d+\//, '') + 'ごろ）後日発送', 'Ships later')) : ''),
+          h('h2', '', p.id, h('span', '', ...L('配送方法 ' + p.method, 'Carrier: ' + ({ 'ネコポス': 'Yamato Nekopos', '佐川急便': 'Sagawa Express' }[p.method] || p.method))), h('span', '', ...L('追跡番号 ' + (p.tracking || '＿＿＿＿＿＿＿＿'), 'Tracking No.')), p.shipped ? h('span', '', ...L('発送日 ' + jp(p.shipped), 'Shipped on')) : '', h('span', 'cnt', ...count(lines.filter((l) => l.id === p.id)).map((x, i) => i ? x : 'この荷物：' + x)), p.status === '入荷待ち' ? h('span', 'hold', ...L('入荷待ち（' + jp(p.start).replace(/^\d+\//, '') + 'ごろ）後日発送', 'Ships later')) : ''),
           table([L('確認', 'Check'), L('商品', 'Item'), L('商品コード', 'Code'), L('数量', 'Qty')], lines.filter((l) => l.id === p.id).map((l) => h('tr', '', h('td', 'c', '□'), h('td', '', ...name(l)), h('td', 'code', l.code), h('td', 'q', String(l.qty)))))
         )),
         h('div', 'work', h('span', '', ...L('検品者 ＿＿＿＿＿＿', 'Checked by')), h('span', '', ...L('検品日 ＿＿＿＿＿＿', 'Date')), ...parcels.filter((p) => /未入力|ネコポス可否/.test(p.todo)).map((p) => h('span', '', '要確認：' + p.id + ' ' + p.todo.split('、').filter((x) => !/^発送待ち/.test(x)).join('、'))), parcels[0] && parcels[0].other ? h('span', '', '同じ方の別注文：' + parcels[0].other) : ''),
