@@ -1,0 +1,20 @@
+:root{color-scheme:light;--red:#b8142a;--deep:#8c0d1e;--gold:#e8b93c;--ink:#241416;--sub:#6b575a;--line:#e2d3d5;--tint:#fdf1f2}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip}
+h1,h2,.no{font-family:"Shippori Mincho","Hiragino Mincho ProN",serif;line-height:1.25;margin:0}h2{font-size:26px}h3{font-size:18px;margin:0}p{margin:0}
+.w{max-width:1000px;margin:auto;padding-inline:16px}button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:48px;padding:8px 18px;border:1px solid var(--line);border-radius:8px;background:#fff;font-weight:700;cursor:pointer}
+button.p{background:var(--red);border-color:var(--red);color:#fff}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+input:not([type=checkbox],[type=radio],[type=file]),select,textarea{width:100%;min-height:48px;padding:10px 12px;border:1px solid #a89497;border-radius:8px;background:#fff}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--red);flex:none;margin:0}
+[aria-invalid=true]{border-color:var(--red)!important;background:var(--tint)!important}
+small{font-size:13px;color:var(--sub)}.err{color:var(--red);font-weight:700}
+header{background:var(--red);color:#fff}header .w{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding-block:14px}h1{font-size:clamp(22px,5vw,30px);flex:1}
+.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}.grid label{grid-column:span 3}.grid .s2{grid-column:span 2}.grid .s4{grid-column:span 4}.grid .s6{grid-column:span 6}
+@media(max-width:480px){.grid label{grid-column:span 6!important}}
+label>b{display:block;font-size:15px}label>b i{font-style:normal;font-weight:400;font-size:13px;color:var(--sub);margin-left:6px}
+.ck{display:flex;gap:12px;align-items:flex-start;padding:12px 0;cursor:pointer}
+dl{display:grid;grid-template-columns:7em minmax(0,1fr);margin:0;border-top:1px solid var(--line)}dt,dd{margin:0;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}dt{color:var(--sub);font-size:14px}dd{white-space:pre-line}dd.t{font-size:24px;font-weight:700;color:var(--red)}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+dialog{border:0;border-radius:12px;padding:20px;width:min(680px,calc(100vw - 24px));max-height:90vh;overflow:auto;color:inherit}dialog::backdrop{background:#2a0a10b0}dialog>*+*{margin-top:14px}

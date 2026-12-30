@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>吉祥札 配送のお申込み</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap"><link rel="stylesheet" href="style.css">
+<style>
+#fig{background:var(--deep);color:#fff}#svg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(6px,1.5vw,16px);padding-block:14px 10px}
+#svg button{padding:0;border:0;background:none;color:#fff;line-height:1.35}#svg img{display:block;width:100%;height:auto;border-radius:6px;margin-bottom:6px}#svg b{display:block;font-size:clamp(15px,2.4vw,20px)}#svg span{font-size:13px;font-weight:400;white-space:nowrap;letter-spacing:-.04em}
+main{padding-block:20px 130px}section>*+*{margin-top:16px}
+.item{border-top:1px solid var(--line);padding-block:18px;display:grid;grid-template-columns:200px minmax(0,1fr) minmax(0,1.4fr);gap:12px 24px;margin:0!important}.item h3 b{color:var(--red);margin-right:8px}
+.item.sel{background:linear-gradient(var(--tint),var(--tint)) center/100vw}.ph{padding:0;border:0;background:none;align-self:start}.ph img{display:block;width:100%;height:auto;border-radius:8px}
+.q{display:flex;align-items:center;gap:8px;padding-block:4px}.q span{flex:1}.q strong{white-space:nowrap}.q button{width:48px;padding:0;font-size:22px;line-height:1}.q output{width:32px;text-align:center;font-weight:700;font-size:20px}
+.np{grid-column:1/-1}.np label+label{margin-top:8px;display:block}@media(max-width:760px){.item{grid-template-columns:132px minmax(0,1fr);gap:12px 16px}.item .qs{grid-column:1/-1}}
+#bar{position:fixed;inset:auto 0 0;background:#fff;border-top:2px solid var(--red);padding-block:10px calc(10px + env(safe-area-inset-bottom,0px));z-index:2}#bar .w{display:flex;gap:10px;align-items:center}#sum{flex:1;line-height:1.3}#sum b{font-size:22px;display:block}
+#done{text-align:center}.no{font-size:clamp(56px,18vw,96px);color:var(--red)}#done dl{text-align:left;max-width:640px;margin:20px auto}
+.hp{position:absolute;left:-9999px}#pic{text-align:center}#pic img{width:100%;height:auto;border-radius:8px}.info{background:var(--tint);padding:12px 16px;border-radius:8px}
+</style></head><body>
+<header><div class="w"><h1>吉祥札 配送のお申込み</h1></div></header>
+<div id="fig"><div class="w"><div id="svg"></div></div></div>
+<main class="w">
+<section id="s0"><h2>吉祥札をお選びください</h2><p>梱包・送料は、小・中が1回のお申込みにつき1,000円です。大・特大・超特大を1体でも含む場合は無料です。</p><p><small>写真はイメージです。写真を押すと大きく見られます。</small></p><div id="items"></div><p class="err" id="e0" role="alert"></p></section>
+<section id="s1" hidden><h2>お届け先</h2><p>お届け先は日本国内に限ります。</p><div class="grid">
+<label class="s6"><b>お名前(会社名)</b><input id="name" autocomplete="name" maxlength="60"></label>
+<label class="s2"><b>郵便番号<i>住所を自動入力</i></b><input id="zip" inputmode="tel" autocomplete="postal-code" maxlength="8"></label>
+<label class="s4"><b>都道府県</b><input id="pref" autocomplete="address-level1" maxlength="8"></label>
+<label><b>市区町村・町名</b><input id="city" maxlength="60"></label><label><b>番地<i>ない場合は「番地なし」</i></b><input id="street" maxlength="60"></label>
+<label class="s6"><b>建物名・部屋番号<i>任意</i></b><input id="bldg" maxlength="60"></label>
+<label><b>電話番号</b><input id="tel" inputmode="tel" autocomplete="tel" maxlength="15"></label><label><b>メールアドレス<i>任意</i></b><input id="mail" type="email" autocomplete="email" maxlength="100"></label>
+<label class="s6"><b>配達時間帯</b><select id="slot"></select></label></div>
+<p><small>佐川急便でお届けします。特大・超特大は大型のため、時間帯のご希望に沿えない場合があります。</small></p>
+<label class="hp" aria-hidden="true">入力しないでください<input id="hp" tabindex="-1" autocomplete="off"></label><p class="err" id="e1" role="alert"></p></section>
+<section id="s2" hidden><h2>内容をご確認ください</h2><dl id="conf"></dl><p class="info">初穂料と梱包・送料は、会場でお納めください。お納めの確認後に発送の準備をします。</p>
+<label class="ck"><input type="checkbox" id="agree"><span>入力した個人情報を、吉祥札の発送とその連絡のために使うことに同意します</span></label><p class="err" id="e2" role="alert"></p></section>
+<section id="done" hidden><p>お申込みを受け付けました</p><p class="no" id="dNo"></p><p><b>この番号を会場の係にお見せください</b></p><p><small>画面を撮影しておくと控えになります</small></p><dl id="dDl"></dl><button id="again">別のお届け先を申し込む</button></section>
+</main>
+<div id="bar"><div class="w"><button id="back">戻る</button><div id="sum"></div><button class="p" id="next">次へ</button></div></div>
+<dialog id="pic"></dialog>
+<script src="config.js"></script><script>{
+const $=i=>document.getElementById(i),F=['name','zip','pref','city','street','bldg','tel','mail','slot'];
+let S={cart:{},np:{},step:0},busy=false,key='';const newKey=()=>key=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');newKey();
+const cnt=k=>(S.cart[k+'a']||0)+(S.cart[k+'b']||0),money=()=>{const l=lines(S.cart),goods=l.reduce((s,i)=>s+i.q*i.price,0),q=l.reduce((s,i)=>s+i.q,0);return{q,goods,ship:q&&!l.some(i=>i.p.big)?1000:0}};
+$('slot').innerHTML=SLOTS.map(s=>`<option>${s}</option>`).join('');
+$('svg').innerHTML=P.map(p=>`<button data-go="${p.k}"><img src="img/${p.k}.jpg" alt="${p.n}" width="800" height="800"><b>${p.s}</b><span>${p.h}×${p.w}cm</span></button>`).join('');
+$('svg').onclick=e=>{const g=e.target.closest('[data-go]');if(g)$('i-'+g.dataset.go).scrollIntoView({behavior:'smooth',block:'center'})};
+$('items').innerHTML=P.map(p=>`<div class="item" id="i-${p.k}"><button class="ph" data-pic="${p.k}" aria-label="${p.s}の写真を拡大"><img src="img/${p.k}.jpg" alt="" width="800" height="800"></button><div><h3><b>${p.s}</b>${p.n}</h3><p>高さ${p.h}cm × 横${p.w}cm</p><p><small>${p.t}</small></p><p><small>梱包・送料 ${p.big?'無料':'1,000円'}</small></p></div><div class="qs">${['a','b'].map(o=>`<div class="q"><span>${opt(p,o)}</span><strong>${yen(p[o])}</strong><button data-q="${p.k+o}" data-d="-1" aria-label="${p.s} ${opt(p,o)}を減らす">−</button><output id="o-${p.k+o}">0</output><button data-q="${p.k+o}" data-d="1" aria-label="${p.s} ${opt(p,o)}を増やす">+</button></div>`).join('')}</div><div class="np" id="n-${p.k}"></div></div>`).join('');
+const names=p=>{const n=cnt(p.k);$('n-'+p.k).innerHTML=Array.from({length:n},(_,i)=>`<label><b>名入れする会社名またはお名前${n>1?` ${i+1}体目`:''}</b><input data-np="${p.k}" data-i="${i}" maxlength="40" value="${esc(S.np[p.k]?.[i])}"></label>`).join('')};
+const cart=()=>{for(const p of P){for(const o of 'ab')$('o-'+p.k+o).value=S.cart[p.k+o]||0;if(p.np)names(p);$('i-'+p.k).classList.toggle('sel',cnt(p.k)>0)}bar()};
+$('items').onclick=e=>{const g=e.target.closest('[data-pic]');if(g){const p=P.find(x=>x.k===g.dataset.pic);$('pic').innerHTML=`<img src="img/${p.k}.jpg" alt="${p.n}"><h3>${p.s} ${p.n}</h3><button>閉じる</button>`;$('pic').showModal();return}
+ const b=e.target.closest('[data-q]');if(!b)return;const k=b.dataset.q;S.cart[k]=Math.min(99,Math.max(0,(S.cart[k]||0)+ +b.dataset.d));$('e0').textContent='';cart()};
+$('pic').onclick=()=>$('pic').close();$('items').oninput=e=>{const d=e.target.dataset;if(d.np){(S.np[d.np]??=[])[d.i]=e.target.value;e.target.removeAttribute('aria-invalid')}};
+const dig=s=>half(s).replace(/\D/g,''),zc={};
+$('s1').addEventListener('input',async e=>{e.target.removeAttribute('aria-invalid');$('e1').textContent='';if(e.target.id!=='zip')return;const z=dig($('zip').value);if(z.length!==7)return;
+ try{const d=await(zc[z[0]]??=fetch('zip/'+z[0]+'.json').then(r=>{if(!r.ok)throw 0;return r.json()})),r=d.z[z.slice(1)];if(!r||dig($('zip').value)!==z)return;const[p,c]=d.c[r[0]].split('|');$('pref').value=p;$('city').value=c+(r[1]||'');if(r[2])$('street').value=half(r[2]);for(const i of['pref','city'])$(i).removeAttribute('aria-invalid')}catch{delete zc[z[0]]}});
+const data=()=>{const o=Object.fromEntries(F.map(k=>[k,$(k).value.trim()])),z=dig(o.zip);o.zip=z.slice(0,3)+'-'+z.slice(3);o.tel=half(o.tel).replace(/[^\d-]/g,'');for(const p of P)if(p.np)o[p.np]=(S.np[p.k]||[]).slice(0,cnt(p.k)).map(x=>(x||'').trim()).join('、');return{...o,items:{...S.cart},hp:$('hp').value,key}};
+const rows=(o,m)=>[['吉祥札',lines(o.items).map(l=>`${l.label} ${l.q}体`).join('\n')],['名入れ',P.filter(p=>p.np&&o[p.np]).map(p=>p.s+':'+o[p.np]).join('\n')],['お届け先',`〒${o.zip}\n${o.pref}${o.city}${o.street}${o.bldg?'\n'+o.bldg:''}\n${o.name} 様\n${o.tel}${o.mail?'\n'+o.mail:''}`],['配達時間帯',o.slot],['初穂料',yen(m.goods)],['梱包・送料',m.ship?yen(m.ship)+'(税込)':'無料'],['合計',yen(m.goods+m.ship),'t']].filter(r=>r[1]).map(([a,b,c])=>`<dt>${a}</dt><dd class="${c||''}">${esc(b)}</dd>`).join('');
+function bar(){const m=money();$('sum').innerHTML=m.q?`<b>${yen(m.goods+m.ship)}</b><small>梱包・送料 ${m.ship?yen(m.ship):'無料'}</small>`:'<small>数を選んでください</small>';$('back').hidden=!S.step;$('next').textContent=busy?'送信中…':S.step===2?'この内容で申し込む':'次へ';$('next').disabled=$('back').disabled=busy}
+function go(){for(const i of[0,1,2])$('s'+i).hidden=S.step!==i;$('done').hidden=S.step!==3;$('fig').hidden=S.step!==0;$('bar').hidden=S.step===3;if(S.step===2)$('conf').innerHTML=rows(data(),money());bar();scrollTo(0,0)}
+function check(){const bad=[],f=(e,ok)=>{ok?e.removeAttribute('aria-invalid'):(e.setAttribute('aria-invalid','true'),bad.push(e))};let m='';
+ if(S.step===0){document.querySelectorAll('[data-np]').forEach(e=>f(e,e.value.trim()));m=!money().q?'数を1つ以上選んでください。':bad.length?'名入れするお名前を入力してください。':''}
+ if(S.step===1){for(const k of['name','pref','city','street'])f($(k),$(k).value.trim());f($('zip'),dig($('zip').value).length===7);f($('tel'),/^0\d{9,10}$/.test(dig($('tel').value)));f($('mail'),!$('mail').value.trim()||/^\S+@\S+\.\S+$/.test($('mail').value.trim()));m=bad.length?`赤い欄を確認してください(${bad.length}か所)。`:''}
+ if(S.step===2&&!$('agree').checked)m='同意のチェックを入れてください。';$('e'+S.step).textContent=m;(bad[0]||m&&$('e'+S.step))?.scrollIntoView?.({block:'center'});return!m}
+$('next').onclick=async()=>{if(busy||!check())return;if(S.step<2){S.step++;return go()}busy=true;bar();const d=data(),r=await call({a:'order',d});busy=false;if(!r.ok){$('e2').textContent=r.error+(r.net?' 同じ内容が二重に登録されることはありません。':'');return bar()}$('dNo').textContent=r.no;$('dDl').innerHTML=rows(d,r);S={cart:{},np:{},step:3};newKey();go()};
+$('back').onclick=()=>{S.step--;newKey();go()};
+$('again').onclick=()=>{for(const k of F)if(k!=='slot')$(k).value='';$('slot').selectedIndex=0;$('agree').checked=false;S={cart:{},np:{},step:0};cart();go()};
+addEventListener('beforeunload',e=>{if(S.step>0&&S.step<3)e.preventDefault()});cart();go();
+if(API)fetch(API).then(r=>r.json()).then(r=>{if(r.ok&&!r.open)$('e0').textContent='ただいま受付を停止しています。会場の係にお声がけください。'}).catch(()=>{});
+}</script></body></html>
