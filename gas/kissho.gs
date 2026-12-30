@@ -4,14 +4,14 @@
  * スプレッドシート「吉祥札 現地配送受付」の「拡張機能」→「Apps Script」に貼り付けて使います。
  * お客様の画面からは登録だけ、管理画面からはパスワードで確認したときだけ読み書きできます。
  */
-const TZ = 'Asia/Tokyo', LIST = '受付', CONF = '設定', RATE = '運賃表';
+const TZ = 'Asia/Tokyo', LIST = '受付', CONF = '設定';
 const ITEMS = { sho: ['小', 5000, 3000], chu: ['中', 7000, 5000], dai: ['大', 10000, 7000], toku: ['特大', 100000, 50000], cho: ['超特大', 300000, 150000] };
 const SLOTS = ['指定なし', '午前中', '12時〜14時', '14時〜16時', '16時〜18時', '18時〜21時'];
 const STATES = ['受付', 'ピッキング済', '発送済', '取消'];
 const TEXT = { name: ['お名前', 60], zip: ['郵便番号', 8], pref: ['都道府県', 8], city: ['市区町村', 60], street: ['番地', 60], bldg: ['建物名', 60], tel: ['電話番号', 15], mail: ['メール', 100], slot: ['配達時間帯', 12], npToku: ['名入れ 特大', 300], npCho: ['名入れ 超特大', 300] };
-const WORK = { day: ['配達希望日', 10], ship: ['発送日', 10], track: ['送り状番号', 20], csv: ['CSV作成日時', 16], size: ['梱包サイズ', 60], memo: ['メモ', 500] };
+const WORK = { day: ['配達希望日', 10], ship: ['発送日', 10], track: ['送り状番号', 20], csv: ['CSV作成日時', 16], memo: ['メモ', 500] };
 const HEAD = ['受付番号', '受付日時', '状態', '入金'].concat(vals_(TEXT)).concat(Object.keys(ITEMS).flatMap(k => [ITEMS[k][0] + ' お札あり', ITEMS[k][0] + ' お札なし']), ['初穂料', '送料', '合計', '個数口'], vals_(WORK), ['照合キー']);
-const SETTINGS = [['受付状態', '受付中'], ['発送元 名称', '宗教法人妙厳寺 豊川稲荷'], ['発送元 郵便番号', '442-8538'], ['発送元 住所', '愛知県豊川市豊川町1番地'], ['発送元 電話番号', '0533-85-2030'], ['佐川 お客様コード', ''], ['送り状の品名', '縁起物（吉祥札）'], ['サーチャージ率（%）', ''], ['サーチャージ（円/個）', ''], ['運賃の消費税率（%）', '10'], ['梱包サイズ 小', ''], ['梱包サイズ 中', ''], ['梱包サイズ 大', ''], ['梱包サイズ 特大', ''], ['梱包サイズ 超特大', ''], ['配送手数料率（%）', '10']];
+const SETTINGS = [['受付状態', '受付中'], ['発送元 名称', '宗教法人妙厳寺 豊川稲荷'], ['発送元 郵便番号', '442-8538'], ['発送元 住所', '愛知県豊川市豊川町1番地'], ['発送元 電話番号', '0533-85-2030'], ['佐川 お客様コード', ''], ['送り状の品名', '縁起物（吉祥札）']];
 
 function vals_(o) { return Object.keys(o).map(k => o[k][0]); }
 function onOpen() {
@@ -126,14 +126,6 @@ function cell_(v) { v = String(v === undefined || v === null ? '' : v); return v
 /* ---------- 管理画面 ---------- */
 function sheet_() { const s = SpreadsheetApp.getActive().getSheetByName(LIST); if (!s || s.getRange(1, 1, 1, HEAD.length).getValues()[0].join() !== HEAD.join()) throw no_('「受付」シートの見出しが変わっています。元に戻してください。'); return s; }
 function conf_() { const s = SpreadsheetApp.getActive().getSheetByName(CONF), o = {}; if (s) s.getDataRange().getDisplayValues().forEach(r => { o[r[0]] = String(r[1] || '').trim(); }); return o; }
-const num_ = v => { const n = Number(String(v || '').normalize('NFKC').replace(/[^0-9.]/g, '')); return isFinite(n) ? n : 0; };
-/** 契約運賃は「運賃表」シートから読む。金額をこのプログラムには書かない */
-function rate_(c) {
-  const s = SpreadsheetApp.getActive().getSheetByName(RATE), v = s ? s.getRange(1, 1, Math.max(2, s.getLastRow()), 13).getDisplayValues() : [], t = {}, size = {};
-  v.slice(2).forEach(r => { if (!/^\d+$/.test(r[0])) return; v[1].forEach((prefs, i) => { if (i) prefs.split(',').forEach(p => { if (p.trim() && num_(r[i])) (t[p.trim()] = t[p.trim()] || {})[r[0]] = num_(r[i]); }); }); });
-  Object.keys(ITEMS).forEach(k => { size[k] = num_(c['梱包サイズ ' + ITEMS[k][0]]) || ''; });
-  return { t: t, pct: num_(c['サーチャージ率（%）']), yen: num_(c['サーチャージ（円/個）']), set: !!(c['サーチャージ率（%）'] || c['サーチャージ（円/個）']), tax: c['運賃の消費税率（%）'] ? num_(c['運賃の消費税率（%）']) : 10, size: size, fee: num_(c['配送手数料率（%）']) };
-}
 function list_() {
   const s = sheet_(), n = s.getLastRow() - 1, c = conf_(), at = h => HEAD.indexOf(h);
   const rows = n < 1 ? [] : s.getRange(2, 1, n, HEAD.length).getDisplayValues().filter(r => r[0]).map(r => {
@@ -142,7 +134,7 @@ function list_() {
     Object.keys(ITEMS).forEach(k => ['あり', 'なし'].forEach((x, i) => { const q = Number(r[at(ITEMS[k][0] + ' お札' + x)]) || 0; if (q) o.items[k + 'ab'[i]] = q; }));
     return o;
   });
-  return { ok: true, rows: rows, rate: rate_(c), cfg: { name: c['発送元 名称'] || '', zip: c['発送元 郵便番号'] || '', addr: c['発送元 住所'] || '', tel: c['発送元 電話番号'] || '', code: (c['佐川 お客様コード'] || '').replace(/\D/g, ''), goods: c['送り状の品名'] || '' } };
+  return { ok: true, rows: rows, cfg: { name: c['発送元 名称'] || '', zip: c['発送元 郵便番号'] || '', addr: c['発送元 住所'] || '', tel: c['発送元 電話番号'] || '', code: (c['佐川 お客様コード'] || '').replace(/\D/g, ''), goods: c['送り状の品名'] || '' } };
 }
 function save_(rows) {
   if (!Array.isArray(rows) || !rows.length || rows.length > 1000) throw no_('保存する受付がありません。');
@@ -155,7 +147,6 @@ function save_(rows) {
       Object.keys(WORK).forEach(k => { if (k in set) o[WORK[k][0]] = clean_(set[k], WORK[k][1]); });
       ['day', 'ship'].forEach(k => { if (set[k] && !/^\d{4}-\d{2}-\d{2}$/.test(set[k])) throw no_('日付を確認してください。'); });
       if (set.track && !/^\d{10,14}$/.test(set.track)) throw no_(x.no + ': 送り状番号は数字だけで入力してください。');
-      if (set.size && !/^\d{2,3}(\+\d{2,3})*$/.test(set.size)) throw no_('梱包サイズは 140 や 140+100 のように入力してください。');
       if ('state' in set) { if (STATES.indexOf(set.state) < 0) throw no_('状態を確認してください。'); o['状態'] = set.state; }
       if ('paid' in set) o['入金'] = set.paid ? '入金済' : '';
       if ('boxes' in set) { const b = Number(set.boxes); if (!(b >= 1 && b <= 50)) throw no_('個数口を確認してください。'); o['個数口'] = Math.floor(b); }
