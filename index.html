@@ -8,6 +8,56 @@
 <title>SSK 発送管理</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
+<style media="screen">
+body{background:#f1f5f9;color:#142942;font-family:system-ui,'Hiragino Sans',sans-serif;margin:0}
+#app{max-width:1320px;margin:auto;padding:0 clamp(12px,3vw,40px) 60px;box-sizing:border-box}
+#app .gz{max-width:none;padding:0;margin:auto;color:#162c43;font-variant-numeric:tabular-nums}
+#app .bar{display:flex;align-items:center;justify-content:space-between;margin:0;padding:13px 0;gap:10px}
+.bar:before,#lock h1:before{content:'SSK   /   SHIPPING';font:800 12px system-ui;letter-spacing:.15em;color:#12665f;display:block}
+#logout{font-size:12px;color:#52667a;background:transparent;border:0}
+#app header{background:radial-gradient(ellipse at top right,#136569,transparent 60%),#10283f;color:white;padding:clamp(19px,3vw,34px);border-radius:18px 18px 0 0;margin:0}
+#app header h1{font-size:clamp(22px,3vw,32px);color:white;letter-spacing:.03em;margin:0 0 10px}
+#app header .gz-lead{font-size:16px;color:white;margin:0 0 8px}
+#app header b{font-size:26px;color:#79efcf;margin:0 6px}
+#app header .gz-sub{color:#d1e2eb;font-size:13px;line-height:1.85;margin:0}
+#app #gz-sheet{color:white;text-decoration:underline;text-underline-offset:3px}
+.ops{display:grid;grid-template-columns:repeat(6,1fr);background:#fff;border-radius:0 0 16px 16px;overflow:hidden;box-shadow:0 4px 15px #1839500a}
+.ops a{padding:17px 2px;font-size:15px;text-align:center;font-weight:700;text-decoration:none;color:#164557;border-right:1px solid #e5ecf1}
+.ops a:hover,.ops a:focus-visible{color:white;background:#097569}
+#app #status{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:20px 0}
+#status .gz-step,#app .gz-card,#lock{border:1px solid #dae4ed;border-radius:16px;background:white;box-shadow:0 4px 12px #1c374806}
+#status .gz-step{--tone:#244567;padding:16px;text-align:left;color:#263f56;min-width:0;white-space:normal;display:flex;flex-direction:column;align-items:start;gap:4px}
+#status .gz-step:nth-child(2){--tone:#bc3e3e}#status .gz-step:nth-child(3){--tone:#6253ae}#status .gz-step:nth-child(4){--tone:#a95909}#status .gz-step:nth-child(5){--tone:#1368be}#status .gz-step:nth-child(6){--tone:#037468}
+#status .gz-step span{font-size:15px;font-weight:700;color:var(--tone)}
+#status .gz-step b{font:700 34px/1.25 system-ui;color:var(--tone);margin:2px 0}
+#status .gz-step small{color:#53687a;font-size:12px;white-space:normal}
+#status .gz-step:hover{border-color:var(--tone)}
+#status .gz-step[aria-pressed=true]{background:var(--tone);border-color:var(--tone)}
+#status .gz-step[aria-pressed=true]>*{color:white}
+#app .gz-card{padding:clamp(16px,2vw,26px);margin:0 0 18px;scroll-margin-top:14px;min-width:0}
+#app .gz-card:target{border-color:#148479}
+#app h2{font-size:20px;color:#142c44;border-left:4px solid #0c897a;padding-left:12px;margin:0 0 9px;line-height:1.3}
+#todo h2{border-left-color:#d28b27}
+#app .gz-card .gz-sub{font-size:14px;line-height:1.75;color:#516579}
+#app .gz-todo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:14px 0}
+#app .gz-todo button{display:flex;align-items:center;justify-content:space-between;white-space:normal;font-size:14px;padding:11px 14px;border-radius:10px}
+#app .gz-todo button[aria-pressed=false]:not(:hover){background:#f6f9fc;border:1px solid #e1e9f1;color:#24415b}
+#app .gz-todo button b{font-size:17px}
+#app .gz-tools{gap:10px;flex-wrap:wrap}
+#app .gz-tools :is(button,select,input:not([type=checkbox])),#gz-work,#lock :is(button,input:not([type=checkbox])){min-height:44px;border-radius:10px;font-size:15px;max-width:100%;box-sizing:border-box}
+#app #gz-work,#lock button,#pick #pk-slips:enabled{background:#087469;color:white;border:0;padding:12px 19px;font-weight:bold;display:inline-block;text-decoration:none;white-space:normal}
+#app #gz-work:hover,#lock button:hover{background:#07584f}
+#app table th{background:#eaf1f7;color:#26455f;font-size:13px;padding:12px 10px}
+#app table td{padding:12px 10px;font-size:14px;border-color:#e1e9f1}
+#app tbody tr:hover{background-color:#ecf9f6}
+#app .gz-empty{padding:20px;background:#f6f9fc;color:#53687a;border-radius:10px;text-align:center}
+#lock{margin:12vh auto;padding:32px;width:min(430px,92vw);box-sizing:border-box;border-top:5px solid #087469;box-shadow:0 16px 55px #14344a15}
+#lock h1:before{margin-bottom:18px}
+#app :focus-visible,#lock :focus-visible{outline:3px solid #379ee9;outline-offset:2px}
+@media(max-width:980px){#app #status,.ops{grid-template-columns:repeat(3,minmax(0,1fr))}#app .gz-todo{grid-template-columns:repeat(2,minmax(0,1fr))}.ops a{border-bottom:1px solid #edf2f6}}
+@media(max-width:640px){#app #status{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}#status .gz-step{padding:12px;gap:1px}#status .gz-step b{font-size:27px}.ops a{font-size:14px;padding:13px 0}#app .gz-todo{grid-template-columns:1fr;gap:6px}#app .gz-todo button{padding:9px 12px}#app .gz-card{overflow-x:auto}#app .gz-tools>*{max-width:100%;white-space:normal}#app .bar:before{font-size:10px;letter-spacing:.06em}#logout{font-size:11px;padding:4px}#app header .gz-lead{font-size:14px}#app header b{font-size:20px}#app .gz-tools input[type=search]{width:100%;min-width:0;font-size:16px}}
+</style>
+<style media="print">.ops{display:none}</style>
 </head>
 <body>
 <main id="lock" class="lock">
@@ -41,6 +91,9 @@
 <p class="gz-lead">発送待ちは<b data-draw="ready" data-source="counts" data-field="ready" data-row="0">—</b>件、対応が必要な荷物は<b data-draw="todo" data-source="counts" data-field="todo" data-row="0">—</b>件です。</p>
 <p class="gz-sub">最終取り込み <span data-draw="at" data-source="sync" data-field="at" data-row="0">—</span>（毎日7時台、12時台、17時台に更新）。入力と修正は<a id="gz-sheet" target="_blank" rel="noopener">スプレッドシート</a>で行います。</p>
 </header>
+<nav class="ops" aria-label="作業メニュー">
+<a href="#todo">要対応</a><a href="#pick">集品・印刷</a><a href="#parcels">荷物検索</a><a href="#need">注文・在庫</a><a href="#work">発送作業</a><a href="#daily">日別集計</a>
+</nav>
 <section class="gz-steps" id="status" aria-label="状態で絞り込む" data-embeddable>
 <button class="gz-step" type="button" data-st="" aria-pressed="true"><span>すべて</span><b data-draw="all" data-source="counts" data-field="all" data-row="0">—</b><small>荷物の数</small></button>
 <button class="gz-step" type="button" data-st="入力不備" aria-pressed="false"><span><i class="gz-dot bad"></i>入力不備</span><b data-draw="bad" data-source="counts" data-field="bad" data-row="0">—</b><small>運営側の修正待ち</small></button>
