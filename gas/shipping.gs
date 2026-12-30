@@ -191,13 +191,14 @@ function ready_(cfg, test) {
 function send_(rows, cfg, test, from) {
   const out = { sent: 0, failed: [] };
   if (!rows.length) return out;
-  const texts = templates_(), en = dictionary_(), sheet = sheet_(SHEET.input), col = header_(sheet).indexOf('メール送信日時') + 1;
+  const texts = templates_(), en = dictionary_(), names = {}, sheet = sheet_(SHEET.input), col = header_(sheet).indexOf('メール送信日時') + 1;
   if (!col) throw new Error('発送入力に「メール送信日時」の列がありません。');
+  table_(sheet_(SHEET.item)).forEach(p => { if (p['商品コード'] !== '') names[String(p['商品コード'])] = p['商品'] + '｜' + p['柄名']; });
   let left = MailApp.getRemainingDailyQuota() - 1;
   rows.forEach(r => {
     try {
       if (left < 1) throw new Error('今日送れる通数を超えたため、次の回に送ります');
-      const m = compose_(r, cfg, texts, en);
+      const m = compose_(r, cfg, texts, en, names);
       // 送信直前に、同じ行がまだ未送信かを確かめる
       if (!test && r.parts.some(p => String(sheet.getRange(p.row, r.idCol).getValue()) !== p.id || sheet.getRange(p.row, col).getValue() !== '')) throw new Error('送信中に行が変更されました');
       const opt = { name: r.lang === '英語' ? cfg['発送元（英語）'] : cfg['発送元（日本語）'] };
@@ -232,7 +233,7 @@ function collectTargets_() {
     ready.push({
       id: id, part: { id: id, row: i + 2, stamp: ymd_(r[COL.stamp]) }, idCol: idCol, order: String(s['注文番号']), name: String(s['氏名']), mail: String(s['メール']).trim(),
       method: s['配送方法'], no: String(s['追跡番号']), url: s['追跡ページ'], date: r['発送日'],
-      items: String(s['内容']), lang: s['メールの言語']
+      items: String(s['内容']), gifts: String(s['同梱する非売品'] || ''), lang: s['メールの言語']
     });
   });
   // 同じ注文を同じ追跡番号で一緒に送った場合は、1通にまとめる
@@ -242,19 +243,21 @@ function collectTargets_() {
     if (!same) { r.parts = [r.part]; merged.push(r); return; }
     same.parts.push(r.part);
     same.items += '\n' + r.items;
+    same.gifts += '\n' + r.gifts;
     same.id += '・' + r.id;
   });
   return { ready: merged, hold: hold, done: done };
 }
 
-function compose_(r, cfg, texts, en) {
-  const isEn = r.lang === '英語', t = isEn ? texts.en : texts.ja;
+function compose_(r, cfg, texts, en, names) {
+  const isEn = r.lang === '英語', t = isEn ? texts.en : texts.ja, gifts = gifts_(r.gifts, names);
   const d = r.date, months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   const ymd = Utilities.formatDate(d, 'Asia/Tokyo', 'yyyy/M/d').split('/');
   const v = {
     '氏名': r.name, '注文番号': r.order, '配送方法': r.method, '追跡番号': r.no, '追跡ページ': r.url || '',
     '発送日': isEn ? months[ymd[1] - 1] + ' ' + ymd[2] + ', ' + ymd[0] : ymd[0] + '年' + ymd[1] + '月' + ymd[2] + '日',
-    '内容': isEn ? translate_(r.items, en) : r.items.replace(/｜/g, ' '),
+    '内容': isEn ? translate_(r.items, en) + (gifts ? '\n\nIncluded free of charge:\n' + translate_(gifts, en) : '')
+      : r.items.replace(/｜/g, ' ') + (gifts ? '\n\n■付属品（非売品）\n' + gifts.replace(/（非売品）/g, '').replace(/｜/g, ' ') : ''),
     'お問い合わせ先': cfg['お問い合わせ先']
   };
   const fill = s => s.replace(/\{\{(.+?)\}\}/g, (m, k) => {
@@ -262,6 +265,16 @@ function compose_(r, cfg, texts, en) {
     return v[k];
   });
   return { subject: fill(t.subject), body: fill(t.body).replace(/\n{3,}/g, '\n\n') };
+}
+
+/** 「HB-GA, HB-GB ×2」の形を、同じ柄の数を合計した商品名の一覧にする */
+function gifts_(text, names) {
+  const sum = {};
+  text.split('\n').forEach(line => {
+    const m = line.match(/^(.+) ×(\d+)$/); if (!m) return;
+    m[1].split(',').map(x => x.trim()).filter(Boolean).forEach(c => { if (!names[c]) throw new Error('非売品「' + c + '」が商品リストにありません'); sum[c] = (sum[c] || 0) + Number(m[2]); });
+  });
+  return Object.keys(sum).map(c => names[c] + ' ×' + sum[c]).join('\n');
 }
 
 function translate_(items, en) {
