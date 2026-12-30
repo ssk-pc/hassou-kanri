@@ -25,7 +25,7 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font:16px/1.6 var
 .gz-step small{font-size:13px;color:var(--color-fg-muted)}
 .gz-step[aria-pressed=true],.gz-todo button[aria-pressed=true]{border-color:var(--color-fg);box-shadow:inset 0 0 0 1px var(--color-fg)}
 .gz-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--color-fg-muted)}
-.gz-dot.bad{background:var(--color-bad)}.gz-dot.wait{background:var(--color-warn)}.gz-dot.done{background:var(--color-ok)}.gz-dot.stock{background:#8a74c4}
+.gz-dot.bad{background:var(--color-bad)}.gz-dot.wait{background:var(--color-warn)}.gz-dot.done{background:var(--color-ok)}.gz-dot.stock{background:#8a74c4}.gz .minus{color:var(--color-bad);font-weight:700}
 .gz-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:18px}
 .gz-todo{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .gz-todo button{min-height:44px;padding:8px 14px;background:var(--color-bg);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);font-size:14px}

@@ -81,17 +81,22 @@ dash.draw('daily', (el) => {
 $$('.gz-key i').forEach((e) => { e.style.background = dash.colors[e.dataset.c]; });
 const shut = new Set(), opened = new Set();
 let allOpen = false;
+dash.draw('short', (el) => {
+  const p = dash.data('products'), o = dash.data('orders'); if (p.status !== 'ok' || o.status !== 'ok') return;
+  const goods = p.data.filter((r) => r.kind !== '非売品'), low = p.data.filter((r) => r.left < 0), known = p.data.some((r) => r.inv != null);
+  el.textContent = '注文は' + new Set(o.data.map((r) => r.order)).size + '件、商品は合計' + goods.reduce((a, r) => a + r.need + r.done, 0).toLocaleString('ja-JP') + '点です。' + (low.length ? '在庫が足りない商品：' + low.map((r) => r.product + ' ' + r.design + '（' + -r.left + '点不足）').join('、') : known ? '在庫が足りない商品はありません。' : '入庫数はまだ入力されていません。');
+});
 dash.draw('prod', (el) => {
   const d = dash.data('products'), rows = d.status === 'ok' ? d.data : [];
-  const add = (list) => list.reduce((a, r) => [a[0] + r.need + r.done, a[1] + r.done, a[2] + r.need, a[3] + r.ready], [0, 0, 0, 0]);
-  const line = (first, nums, cls) => { const tr = document.createElement('tr'); tr.className = cls; tr.append(first, ...nums.map((n) => cell(n.toLocaleString('ja-JP'), 'n'))); return tr; };
+  const add = (list) => list.reduce((a, r) => [a[0] + r.need + r.done, a[1] + r.done, a[2] + r.need, r.inv == null ? a[3] : (a[3] || 0) + r.inv, r.left == null ? a[4] : (a[4] || 0) + r.left], [0, 0, 0, null, null]);
+  const line = (first, nums, cls) => { const tr = document.createElement('tr'); tr.className = cls; tr.append(first, ...nums.map((n) => cell(n == null ? '—' : n.toLocaleString('ja-JP'), n < 0 ? 'n minus' : 'n'))); return tr; };
   const out = rows.length ? [line(cell('合計（非売品を除く）'), add(rows.filter((r) => r.kind !== '非売品')), 'g z')] : [];
   [...new Set(rows.map((r) => r.product))].forEach((p) => {
     const list = rows.filter((r) => r.product === p), on = allOpen ? !shut.has(p) : opened.has(p);
     const td = cell(''), b = document.createElement('button'); b.type = 'button'; b.textContent = p; b.setAttribute('aria-expanded', String(on));
     b.onclick = () => { const s = allOpen ? shut : opened; if (s.has(p)) s.delete(p); else s.add(p); dash.draw('prod'); };
     td.append(b); out.push(line(td, add(list), 'g'));
-    if (on) list.forEach((r) => { const tr = line(cell(r.design), [r.need + r.done, r.done, r.need, r.ready], 'd'); tr.dataset.key = encodeURIComponent(r.code); out.push(tr); });
+    if (on) list.forEach((r) => { const tr = line(cell(r.design), [r.need + r.done, r.done, r.need, r.inv ?? null, r.left ?? null], 'd'); tr.dataset.key = encodeURIComponent(r.code); out.push(tr); });
   });
   el.replaceChildren(...out);
 });

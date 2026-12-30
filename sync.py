@@ -1,5 +1,5 @@
 import json,sys,os,re,datetime as dt
-# 使い方: python3 sync.py list_a.json list_j.json list_m.json order_a.json order_q.json ship.json products.json english.json
+# 使い方: python3 sync.py list_a.json list_j.json list_m.json order_a.json order_q.json ship.json products.json english.json stock.json
 # 各ファイルは get_values の結果。氏名・住所・電話・メールの列は読み込まない。
 NOW=dt.datetime.now(dt.timezone(dt.timedelta(hours=9)))
 if os.environ.get('SYNC_NOW'): NOW=dt.datetime.fromisoformat(os.environ['SYNC_NOW'])
@@ -12,8 +12,8 @@ def day(s):
 def num(s):
     try: return int(float(str(s).replace(',','')))
     except ValueError: return 0
-f=sys.argv[1:9]
-if len(f)!=8: sys.exit('ファイルは8つ必要です')
+f=sys.argv[1:10]
+if len(f)!=9: sys.exit('ファイルは9つ必要です')
 A=load(f[0],6,['発送ID','注文番号','状態','配送方法','確認','発送開始日'])
 J=load(f[1],1,['国'])
 M=load(f[2],8,['内容','同梱する非売品','点数','追跡番号','発送日','追跡ページ','メールの言語','同じ方の別注文'])
@@ -22,6 +22,8 @@ Q=load(f[4],7,['商品コード','区分','商品の配送','発送ID'])
 S=load(f[5],7,['発送ID','追跡番号','発送日','検品者','配送方法の変更','メール送信日時','入力チェック'])
 P=load(f[6],16,['商品コード','JAN','区分','商品','柄コード','柄名'])
 E=load(f[7],2,['日本語'])
+T=load(f[8],12,['商品コード','区分','商品','柄','入庫数（累計）','調整（±）','注文累計','出荷済','未出荷','在庫数','注文分を引いた残り','判定'])
+inv={r[0]:(num(r[9]),num(r[10])) for r in T if r[0] and str(r[9])!=''}
 get=lambda L,i,n:L[i] if i<len(L) else ['']*n
 today=NOW.date(); odate={}; bad={}
 for i,r in enumerate(O):
@@ -60,11 +62,11 @@ for i,q in enumerate(Q):
             need[c]=need.get(c,0)+n
             if st=='発送待ち': ready[c]=ready.get(c,0)+n
             if st=='入荷待ち': stock[c]=stock.get(c,0)+n
-prod=[dict(code=p[0],kind=p[2],product=p[3],design=p[5],total=need.get(p[0],0)+done.get(p[0],0),need=need.get(p[0],0),ready=ready.get(p[0],0),done=done.get(p[0],0),stock=stock.get(p[0],0)) for p in P if p[0]]
+prod=[dict(code=p[0],kind=p[2],product=p[3],design=p[5],total=need.get(p[0],0)+done.get(p[0],0),need=need.get(p[0],0),ready=ready.get(p[0],0),done=done.get(p[0],0),stock=stock.get(p[0],0),inv=inv.get(p[0],(None,None))[0],left=inv.get(p[0],(None,None))[1]) for p in P if p[0]]
 half=sum(1 for r in O if r[0] not in('','OK') and (not r[3] or not r[5]))
 lost=sum(1 for r in S if (r[0] or r[1]) and r[0] not in ids)
 sync=[dict(at=NOW.strftime('%Y-%m-%d %H:%M'),today=today.isoformat(),half=half,lost=lost,orders=len({r['order'] for r in rows}),parcels=len(rows))]
 english=[dict(ja=e[0],en=e[1]) for e in E if e[0] and e[1]]
 for n,x in(('orders',rows),('products',prod),('sync',sync),('lines',lines),('english',english)): json.dump({'rows':x},open(n+'.json','w',encoding='utf-8'),ensure_ascii=False)
 json.dump({'at':NOW.isoformat(timespec='seconds'),'by':'定期取り込み'},open('updated.json','w'),ensure_ascii=False)
-print(json.dumps(dict(sync[0],status={k:sum(r['status']==k for r in rows) for k in('入力不備','発送日前','入荷待ち','発送待ち','発送済')},todo=sum(bool(r['todo']) for r in rows),products=len(prod)),ensure_ascii=False))
+print(json.dumps(dict(sync[0],status={k:sum(r['status']==k for r in rows) for k in('入力不備','発送日前','入荷待ち','発送待ち','発送済')},todo=sum(bool(r['todo']) for r in rows),products=len(prod),stocked=len(inv),short=sum(1 for v in inv.values() if v[1]<0)),ensure_ascii=False))

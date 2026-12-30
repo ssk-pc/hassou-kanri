@@ -108,11 +108,12 @@
 <div data-draw="daily" data-source="daily" class="gz-bars"></div>
 </section>
 <section class="gz-card" id="need" data-embeddable>
-<h2>商品ごとの出荷累計</h2>
-<p class="gz-sub">注文の数量を商品ごとに合計しています。商品名を押すと柄ごとの数が出ます。御朱印5種セットは単品と分けて数えます。</p>
+<h2>注文数と在庫数</h2>
+<p data-draw="short" data-source="products">—</p>
+<p class="gz-sub">商品名を押すと柄ごとの数が出ます。「残り」は在庫数から未出荷の注文分を引いた数です。入庫数が未入力の柄は、在庫数と残りに含みません。御朱印5種セットは単品と分けて数えます。</p>
 <div class="gz-tools"><button type="button" id="gz-open" aria-pressed="false">すべての柄を表示</button></div>
 <table class="gz-prod" data-source="products" data-row-key="code">
-<thead><tr><th data-field="product">商品</th><th class="n" data-field="total">注文累計</th><th class="n" data-field="done">出荷済</th><th class="n" data-field="need">未出荷</th><th class="n" data-field="ready">うち発送待ち</th></tr></thead>
+<thead><tr><th data-field="product">商品</th><th class="n" data-field="total">注文累計</th><th class="n" data-field="done">出荷済</th><th class="n" data-field="need">未出荷</th><th class="n" data-field="inv">在庫数</th><th class="n" data-field="left">残り</th></tr></thead>
 <tbody data-draw="prod"></tbody></table>
 </section>
 </div>
