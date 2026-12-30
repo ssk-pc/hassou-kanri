@@ -13,6 +13,23 @@ main{padding-block:20px 130px}section>*+*{margin-top:16px}
 #bar{position:fixed;inset:auto 0 0;background:#fff;border-top:2px solid var(--red);padding-block:10px calc(10px + env(safe-area-inset-bottom,0px));z-index:2}#bar .w{display:flex;gap:10px;align-items:center}#sum{flex:1;line-height:1.3}#sum b{font-size:22px;display:block}
 #done{text-align:center}.no{font-size:clamp(56px,18vw,96px);color:var(--red)}#done dl{text-align:left;max-width:640px;margin:20px auto}
 .hp{position:absolute;left:-9999px}#pic{text-align:center}#pic img{width:100%;height:auto;border-radius:8px}.info{background:var(--tint);padding:12px 16px;border-radius:8px}
+
+:root{--red:#ae3023;--deep:#681f1c;--ink:#30231e;--sub:#675952;--line:#e3d9cb;--tint:#fff4e9;--gold:#be8d42}
+body{background:#f8f5ee;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+header,#fig{background:radial-gradient(ellipse at top,#932d23,transparent 78%),#681f1c}
+header .w{justify-content:center;padding:23px 10px 12px}h1{text-align:center;letter-spacing:.06em;font-size:clamp(19px,5.3vw,32px)}
+h1:before{content:'豊川稲荷';display:block;font:700 15px/1.6 'Shippori Mincho',serif;letter-spacing:.35em;color:#f8da99;margin-bottom:6px}
+#fig{background:linear-gradient(#681f1c,#541a18);border-bottom:3px solid #c69b57}#svg{max-width:790px;margin:auto;padding-block:8px 19px}#svg img{border:1px solid #debc82;border-radius:10px}#svg span{color:#f7dfb7}
+h2{font-size:clamp(19px,4.7vw,25px);border-left:4px solid var(--red);padding-left:12px}main{padding-block:28px calc(164px + env(safe-area-inset-bottom))}
+#s0>p:first-of-type{font-size:15px;margin-top:12px}#s0>p+p{margin-top:4px}
+#items{display:grid;gap:16px}.item,main section:not(#s0){padding:20px;background:white;border:1px solid var(--line);border-radius:16px;box-shadow:0 5px 18px #42231109}
+.item{align-items:center;grid-template-columns:152px 1fr 1.65fr;gap:16px}.item.sel{background:#fffaf4;border-color:var(--red);box-shadow:inset 4px 0 var(--red)}
+.item h3{font:700 21px/1.5 'Shippori Mincho',serif;margin-bottom:6px}.item h3 b{display:inline-block;background:var(--red);color:white;padding:2px 8px;font:700 14px/1.6 sans-serif;border-radius:5px;vertical-align:middle}.item p:last-child small{color:var(--deep);font-weight:bold}.np:empty{display:none}
+.q{display:grid;grid-template-columns:1fr 46px 28px 46px;gap:0 6px;padding:10px 0;line-height:1.35}.q+.q{border-top:1px solid var(--line)}.q span,.q strong{grid-column:1;font-size:14px}.q strong{font-size:18px}.q button,.q output{grid-row:1/3;width:100%}.q button{grid-column:2;border-radius:50%;min-height:46px;color:var(--red);touch-action:manipulation}.q output{grid-column:3}.q button:last-child{grid-column:4;background:var(--red);color:white;border:none}
+#bar{border-top:1px solid var(--line);box-shadow:0 -5px 24px #38201510}#sum b{color:var(--deep)}#next{min-width:clamp(100px,28vw,240px);border-radius:10px;font-size:17px}label>b{margin-bottom:5px}input,select,textarea{scroll-margin-block:80px 160px}
+@media(max-width:850px){.item{grid-template-columns:clamp(90px,30vw,165px) 1fr;gap:12px}.item .qs{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:20px;border-top:1px solid var(--line)}.q+.q{border:0}}
+@media(max-width:650px){.w{padding-inline:12px}#svg span{font-size:clamp(10px,2.8vw,13px)}#svg b{font-size:15px}.item,main section:not(#s0){padding:13px}.item .qs{display:block}.q+.q{border-top:1px solid var(--line)}.item h3{font-size:18px}.item p{font-size:14px;line-height:1.45}.grid label{grid-column:span 6!important}#bar .w{flex-wrap:wrap;gap:6px}#back{padding-inline:10px}#sum{min-width:115px}#sum b{font-size:18px}#bar:has(#back:not([hidden])) #next{flex:1 0 100%}dl{grid-template-columns:5em 1fr}main{padding-top:20px}}
+@media(max-width:370px){#fig .w{padding-inline:6px}.item{grid-template-columns:28% 1fr}.item h3 b{padding-inline:4px;margin-right:4px}.q span{font-size:13px}}
 </style></head><body>
 <header><div class="w"><h1>吉祥札 配送のお申込み</h1></div></header>
 <div id="fig"><div class="w"><div id="svg"></div></div></div>
