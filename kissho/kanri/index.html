@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>吉祥札 配送管理</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap"><link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap"><link rel="stylesheet" href="../style.css?v=2">
 <style>
 nav{display:flex;flex-wrap:wrap;gap:4px}nav button{background:none;border-color:transparent;color:#fff;padding-inline:12px;min-height:44px}nav button[aria-current=true]{background:#fff;color:var(--red)}
 main{padding-block:20px 60px}section>*+*,#login>*+*{margin-top:14px}#login{max-width:420px;margin:8vh auto}
@@ -30,7 +30,7 @@ table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid var(--li
 <div class="box"><h3>送り状番号を取り込む</h3><p>送り状を発行したあと、e飛伝Ⅲの出荷履歴データのCSVを選ぶと、受付番号で照合して「発送済」にします。</p><input type="file" id="file" accept=".csv,text/csv" aria-label="出荷履歴のCSV"><div id="got"></div><button class="p" id="put" hidden></button></div></section>
 </main>
 <dialog id="dlg"></dialog><div id="print"></div>
-<script src="../config.js"></script><script>{
+<script src="../config.js?v=2"></script><script>{
 const $=i=>document.getElementById(i),pad=n=>String(n).padStart(2,'0'),today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 let T='',D=null,view='list',sel=new Set(),busy=false,off=new Set(),got=[];try{T=sessionStorage.getItem('kf-t')||''}catch{}
 const keep=t=>{T=t;try{t?sessionStorage.setItem('kf-t',t):sessionStorage.removeItem('kf-t')}catch{}};

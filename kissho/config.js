@@ -1,5 +1,5 @@
 // 受付と管理画面の接続先(Apps Script のウェブアプリ)
-window.API = '';
+window.API = 'https://script.google.com/macros/s/AKfycbwGyavaTqnpdBhFI7BHv9sRPAWnku5ZSt8hATrkrcFopVejc6HlHqKlicXZyfqdCqek/exec';
 // 種類・寸法・初穂料は公式ページの掲載値
 window.P = [
   { k: 'sho', s: '小', n: '開運吉祥', h: 37, w: 25, a: 5000, b: 3000, t: '運を開き、幸せな一年を願う' },
