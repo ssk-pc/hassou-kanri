@@ -96,16 +96,16 @@ const PACK_ITEMS = {
   '手拭い': [215, 115, 6, 40, 4], 'トートバッグ 小': [200, 190, 14, 150, 5], 'トートバッグ 大': [230, 215, 16, 200, 6],
   'タンブラー①': [215, 90, 90, 300, 60], 'タンブラー②': [180, 95, 95, 320, 60], 'マグカップ': [120, 100, 105, 330, 60],
   'フェイスタオル': [215, 170, 18, 90, 5], 'ハンドタオル': [130, 130, 12, 25, 3], '巾着ポーチ': [235, 180, 5, 20, 4], 'フラットポーチ': [200, 160, 8, 35, 4],
-  'クリアファイル A4': [315, 225, 1, 25, 5], 'クリアファイル A5': [215, 155, 1, 13, 3], 'ノート A5': [215, 155, 12, 130, 4], 'メモ帳': [130, 100, 8, 50, 3],
+  'クリアファイル A4': [315, 225, 0.6, 25, 5], 'クリアファイル A5': [215, 155, 0.6, 13, 3], 'ノート A5': [215, 155, 12, 130, 4], 'メモ帳': [130, 100, 8, 50, 3],
   'ボールペン': [160, 40, 12, 25, 3], 'ステッカー': [90, 80, 1, 3, 2], 'Tシャツ': [280, 210, 18, 200, 8], '色紙': [275, 245, 3, 80, 6], 'ポストカード': [155, 105, 1, 4, 2],
-  '御朱印帳': [180, 120, 20, 200, 5], '限定御朱印': [215, 155, 1, 5, 3], '限定御朱印 全五種セット': [215, 155, 4, 25, 5], '特製クリアファイル A5（非売品）': [215, 155, 1, 13, 0]
+  '御朱印帳': [183, 122, 18, 200, 5], '限定御朱印': [215, 155, 0.6, 5, 3], '限定御朱印 全五種セット': [215, 155, 3, 25, 5], '特製クリアファイル A5（非売品）': [215, 155, 0.6, 13, 0]
 };
-// inside は余裕を引いた内寸(mm)、outside は外寸(cm)、weight は箱と緩衝材(g)
+// inside は、実際の内寸から縦横8〜10mm・厚さ3〜4mmほどの余裕を引いた判定用の寸法(mm)、outside は外寸(cm)、weight は箱と緩衝材(g)
 const PACK_BOXES = [
-  { key: 'A', label: 'A 厚紙封筒', code: 'EMS-A4', inside: [337, 247, 9], outside: [34, 25, 1], weight: 64 },
-  { key: 'B', label: 'B ネコポス箱', code: 'CL-YPAK-H29', inside: [332, 226, 22], outside: [33.9, 23, 2.9], weight: 103 },
-  { key: 'C', label: 'C 60サイズ箱', code: 'M-60', inside: [260, 190, 107], outside: [26.6, 19.6, 12], weight: 155 },
-  { key: 'D', label: 'D 80サイズ箱', code: 'MA80-024', inside: [375, 265, 117], outside: [38.1, 27.1, 13.2], weight: 293 }
+  { key: 'A', label: 'A 厚紙封筒', code: 'EMS-A4', inside: [329, 239, 7], outside: [34, 25, 1], weight: 64 },
+  { key: 'B', label: 'B ネコポス箱', code: 'CL-YPAK-H29', inside: [322, 216, 20], outside: [33.9, 23, 2.9], weight: 103 },
+  { key: 'C', label: 'C 60サイズ箱', code: 'M-60', inside: [252, 184, 106], outside: [26.6, 19.6, 12], weight: 155 },
+  { key: 'D', label: 'D 80サイズ箱', code: 'MA80-024', inside: [367, 257, 114], outside: [38.1, 27.1, 13.2], weight: 293 }
 ];
 function packFits_(units, box) {
   const sorts = [(a, b) => b[0] * b[1] - a[0] * a[1], (a, b) => b[0] * b[1] * b[2] - a[0] * a[1] * a[2], (a, b) => b[2] - a[2] || b[0] * b[1] - a[0] * a[1]];
@@ -139,7 +139,7 @@ function packCalc_(lines, fragileRe) {
   const box = unknown || !units.length || units.length > 300 ? null : PACK_BOXES.find(b => (!/[AB]/.test(b.key) || !fragile) && packFits_(units, b.inside));
   if (!box) return { key: '', label: '大きい箱か2個口（実物で確認）', gross: unknown ? 0 : Math.ceil((gross + 400) / 10) * 10, fragile: fragile };
   const g = Math.ceil((gross + box.weight) / 10) * 10;
-  return { key: box.key, label: box.label, code: box.code, gross: g, fragile: fragile, method: /[AB]/.test(box.key) && g <= 1000 ? 'ネコポス' : '佐川急便', size: box.outside, volume: Math.ceil(box.outside[0] * box.outside[1] * box.outside[2] / 50) / 100 };
+  return { key: box.key, label: box.label, code: box.code, gross: g, fragile: fragile, method: /[AB]/.test(box.key) && g <= 900 ? 'ネコポス' : '佐川急便', size: box.outside, volume: Math.ceil(box.outside[0] * box.outside[1] * box.outside[2] / 50) / 100 };
 }
 
 /* 添付資料の国別ルール。「設定・使い方」シートのA列に「試験報告書を付ける国」「試験報告書を付けない国」、B列に国名（カンマ区切り）を書くと、その指定を優先する */
