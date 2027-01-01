@@ -86,6 +86,54 @@ function customs_(r) {
   return { invoice:String(r['Commercial Invoice PDF URL'] || ''), packing:String(r['Packing List PDF URL'] || ''), other:String(r['検査/規制資料URL'] || ''), awb:String(r['OCS運送状URL'] || ''), proof:String(r['輸出証明・許可書URL'] || ''), terms:String(r['関税負担条件'] || ''), value:positive_(r['申告総額 USD（確認済）']), weight:positive_(r['梱包総重量(g)']), packs:positive_(r['梱包数（確認済）']), attached:String(r['付随書類の有無（確認済）'] || ''), importer:String(r['輸入者税番号等（必要時）'] || ''), status:String(r['書類準備状況'] || '') };
 }
 
+// Read only PDFs whose links are already registered for this shipment in the private workbook.
+function getPrintPacket(ids, group, includeEarly) {
+  if (!Array.isArray(ids) || ids.length < 1 || ids.length > 100 || !['goods','goshuin'].includes(group)) throw new Error('発送便を選択し、1〜100件ずつ作成してください。');
+  const d = pageData(), byId = new Map(d.parcels.map(p => [p.id,p])), suffix = group === 'goshuin' ? '-B' : '-A';
+  const files = {}, fileCache = new Map(), limit = 18 * 1024 * 1024; let total = 0, serial = 0;
+  function readDoc(url, label, required, p) {
+    if (!url) { if (required) p.missing.push(label + '：未登録'); return; }
+    const m = String(url).trim().match(/^https:\/\/drive\.google\.com\/(?:file\/d\/([A-Za-z0-9_-]+)(?:[/?#]|$)|(?:open|uc)\?(?:[^#]*&)?id=([A-Za-z0-9_-]+)(?:[&#]|$))/);
+    if (!m) { p.missing.push(label + '：Drive原本PDFのURLを確認'); return; }
+    const id = m[1] || m[2];
+    if (p.seen.has(id)) return; p.seen.add(id);
+    if (!fileCache.has(id)) {
+      try {
+        const f = DriveApp.getFileById(id);
+        if (f.getMimeType() !== 'application/pdf') throw new Error('PDF形式ではありません');
+        if (f.getSize() > limit - total) throw new Error('一括取得上限のため、件数を減らしてください');
+        const bytes = f.getBlob().getBytes();
+        if (bytes.length > limit-total) throw new Error('一括取得上限のため、件数を減らしてください');
+        const key = 'pdf' + (++serial); total += bytes.length;
+        files[key] = { b64: Utilities.base64Encode(bytes), name: f.getName() };
+        fileCache.set(id, { key: key });
+      } catch (e) { fileCache.set(id, { error: 'PDFの権限・形式・容量を確認' }); }
+    }
+    const f = fileCache.get(id);
+    if (f.error) p.missing.push(label + '：' + f.error);
+    else p.documents.push({ key: f.key, label: label });
+  }
+  const parcels = [...new Set(ids.map(String))].map(id => {
+    const s = byId.get(id);
+    if (!s || !id.endsWith(suffix) || !['発送待ち'].concat(includeEarly ? ['発送日前'] : []).includes(s.status)) throw new Error('発送対象が変更されました。最新の内容に更新してから再実行してください。');
+    if (s.lines.some(l => !l.gift && l.goshuin !== (group === 'goshuin'))) throw new Error('グッズ・御朱印便の区分を確認してください。');
+    const p = { id: s.id, order: s.order, method: s.method, lines: s.lines.map(l=>({code:l.code,name:l.name,design:l.design,en:l.en,qty:l.qty,gift:l.gift})), documents: [], missing: [], seen: new Set() };
+    const sea = s.method === 'OCS', c = s.customs || {};
+    if (sea) { readDoc(c.awb, 'OCS運送状', true, p); readDoc(c.invoice, 'Commercial Invoice', true, p); readDoc(c.packing, 'Packing List（必要時）', false, p); }
+    s.lines.forEach(l => {
+      const drink = /マグカップ|タンブラー/.test(l.name);
+      if (drink || l.reportURL) readDoc(l.reportURL, l.name + ' 試験報告書' + (l.report ? ' ' + l.report : ''), drink, p);
+      if (l.certURL) readDoc(l.certURL, l.name + ' 署名済補足証明', false, p);
+      else if (/タンブラー/.test(l.name)) readDoc('', l.name + ' 署名済補足証明', true, p);
+    });
+    if (sea) readDoc(c.other, 'その他検査・通関資料（必要時）', false, p);
+    delete p.seen;
+    p.missing = [...new Set(p.missing)];
+    return p;
+  });
+  return { parcels: parcels, files: files, today: d.today, sender: d.cfg.name || '' };
+}
+
 /** 追跡番号と発送日をまとめて登録する。登録した時刻が、翌朝のメール送信の基準になる */
 function saveTracking(rows) {
   return write_(rows, (r, now) => {
@@ -379,6 +427,18 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
 <div id="all" hidden>
 <div class="row"><label><input type="checkbox" id="early"> 発送開始日前の注文も含める</label><label>発送日 <input type="date" id="day"></label><button id="again">最新の内容に更新</button></div>
 
+
+<section id="packet-section"><h2>ピッキング・注文票・添付資料　一括印刷</h2>
+<p class="mut">グッズ便と御朱印便は別発送です。集品表（作業用）の後に、発送ID別の注文票（商品同封用）と登録済み原本PDFを順にまとめます。</p>
+<div class="row"><label>発送便 <select id="packet-group"><option value="goods">グッズ便（先行）</option><option value="goshuin">御朱印便（後日）</option></select></label>
+<label><input type="checkbox" id="packet-early"> 発送日前も含む</label><label><input type="checkbox" id="packet-sea"> 海外のみ</label></div>
+<div class="row"><button id="packet-all" type="button">全選択</button><button id="packet-none" type="button">全解除</button><span id="packet-count"></span></div>
+<div id="packet-ids" style="max-height:240px;overflow:auto;border:1px solid #ddd;border-radius:8px;padding:8px"></div>
+<div class="row"><button class="main" id="packet-build" type="button" disabled>一括印刷PDFを作成</button></div>
+<p id="packet-status" role="status"></p><div id="packet-result"></div>
+<p class="mut">未登録のInvoice・運送状などは警告します。検査資料は登録済み原本です。仕向国の要件に適合するか、OCSへ確認してください。</p>
+</section>
+
 <section id="stock"><h2>御朱印の入荷待ち</h2><p id="stk"></p><div class="row"><button id="come"></button></div></section>
 
 <section id="chk"><h2>ネコポスか佐川急便かを選ぶ</h2><p class="mut">梱包して、厚み3cm・重さ1kg・長辺34cm・3辺合計60cm以内ならネコポスです。選ぶと、下の送り状CSVに入ります。</p><ul></ul></section>
@@ -475,6 +535,119 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
   var open = function () { return D.parcels.filter(function (p) { return !p.no && p.status !== '入力不備' && early(p); }); };
   var item = function (p) { return p.lines.map(function (l) { return l.name + ' ' + l.design + '×' + l.qty; }).join('、'); };
   var info = function (p, extra) { return el('div', '', el('b', '', p.id + '　' + p.name), el('div', 's', item(p)), extra); };
+
+  // The pinned PDF library never receives network URLs or transmits any shipment information.
+  var pdfReady = null, packetUrl = '', packetBusy = false;
+  var pdfScripts = [["pdf-pack-1.js","sha384-wlYO1ovXHXjhXJkdvbu8LyX0Retk8WeZaIsoZKs1EUV9McNCUrpkKycvndJ2e6wZ"],["pdf-pack-2.js","sha384-5T8Wpm0bqdtcDc+lpltpb2lfJCRbEvS898t8GRItij66jASm5d0sh3roKkyGIwGh"],["pdf-pack-3.js","sha384-Mwk//wDzPl6i+jywcdpf7gXumBol3Ox+6ghbGAuOV9/so9NviOijfUEiNCTsdnNY"],["pdf-pack-4.js","sha384-ulkg5UPe4d5MEV3BSonfJ7o4D0q7zlc9BLWKvaBz6nBYZQtJKx6HMHjZomzsPx3p"],["pdf-pack-5.js","sha384-6pMtS7xOlljMM3H7Tkq5rMlq79Uv31xA2I1HZQo1d4x6PP2xlo+VXGLCqIH6qP9K"],["pdf-pack-6.js","sha384-dpgMihcset+jwCbHE81IglAxXWvDQHmcqj8xjq7fu50y/AvtHLHhWssJcDMAPTe1"],["pdf-pack-7.js","sha384-zgWgTTxF2gGdmQVqhDA6AgIltYIkBIKSy9heD0P+cyOR63eraTHrkZVCuZSCF0Ln"]];
+  function loadPdfLibrary() {
+    if (window.SSKPDF) return Promise.resolve(window.SSKPDF.PDFDocument);
+    if (!pdfReady) pdfReady = pdfScripts.reduce(function(chain, f) {
+      return chain.then(function() { return new Promise(function(ok, fail) {
+        var script = document.createElement('script');
+        script.src = 'https://ssk-pc.github.io/hassou-kanri/vendor/' + f[0];
+        script.integrity = f[1]; script.crossOrigin = 'anonymous';
+        script.onload = ok; script.onerror = function() { fail(new Error('PDF印刷機能を読み込めません。時間をおいて再実行してください。')); };
+        document.head.appendChild(script);
+      }); });
+    }, Promise.resolve()).then(function() { if (!window.SSKPDF) throw new Error('PDF機能の読み込みに失敗しました'); return window.SSKPDF.PDFDocument; }).catch(function(e){pdfReady=null;throw e;});
+    return pdfReady;
+  }
+  function packetCandidates() {
+    var suffix = $('packet-group').value === 'goshuin' ? '-B' : '-A';
+    return D.parcels.filter(function(p) { return p.id.endsWith(suffix) && (p.status === '発送待ち' || ($('packet-early').checked && p.status === '発送日前')) && (!$('packet-sea').checked || p.method === 'OCS'); });
+  }
+  function packetSelected() { return Array.from($('packet-ids').querySelectorAll('input:checked')).map(function(x){return x.value;}); }
+  function packetCount() {
+    var n = packetSelected().length;
+    $('packet-count').textContent = n+'件を選択（最大100件）';
+    $('packet-build').disabled = packetBusy || n<1 || n>100;
+  }
+  function packetChoose() {
+    if (!D || packetBusy) return;
+    var ps = packetCandidates();
+    $('packet-ids').replaceChildren.apply($('packet-ids'), ps.length ? ps.map(function(p) {
+      var x = el('input'); x.type = 'checkbox'; x.value = p.id; x.checked = ps.length<=100; x.onchange=packetCount;
+      var label = el('label','',x,' '+p.id+'　'+p.method+'　'+p.qty+'点'+(p.lines.some(function(l){return /マグカップ|タンブラー/.test(l.name);})?'　検査資料あり':''));
+      label.style.display='block';label.style.padding='5px';return label;
+    }) : [el('p','mut','この発送便に対象の荷物はありません。入荷待ちの御朱印は選択されません。')]);
+    packetCount();
+  }
+  ['packet-group','packet-early','packet-sea'].forEach(function(id){$(id).onchange=packetChoose;});
+  $('packet-all').onclick=function(){Array.from($('packet-ids').querySelectorAll('input')).forEach(function(x,i){x.checked=i<100;});packetCount();};
+  $('packet-none').onclick=function(){Array.from($('packet-ids').querySelectorAll('input')).forEach(function(x){x.checked=false;});packetCount();};
+  function packetBytes(s){var a=atob(s),b=new Uint8Array(a.length);for(var i=0;i<a.length;i++)b[i]=a.charCodeAt(i);return b;}
+  // Draw readable A4 pages using the browser's Japanese fonts, including customer-facing Japanese/English slips.
+  async function packetTable(pdf,title,sub,headers,widths,rows) {
+    var W=1240,H=1754,M=68,tw=W-M*2,ctx,canvas,y,pageNo=0;
+    var font='28px "Noto Sans CJK JP","Hiragino Kaku Gothic ProN",Meiryo,sans-serif';
+    function wrap(t,w){
+      var out=[],line=''; String(t==null?'':t).split('\n').forEach(function(par,k){
+        if(k){out.push(line);line='';}
+        Array.from(par).forEach(function(ch){if(line && ctx.measureText(line+ch).width>w){out.push(line);line=ch;}else line+=ch;});
+      });out.push(line);return out;
+    }
+    function row(cells,head){
+      var x=M;ctx.font=head?'bold '+font:font;
+      var wrapped=cells.map(function(t,i){return wrap(t,widths[i]-26);}),rh=Math.max.apply(null,wrapped.map(function(ls){return ls.length;}))*39+24;
+      if(!head&&rh>H-340)throw new Error('集品表の1行が長すぎます。件数を分けてください。');
+      if(!head&&y+rh>H-95)return false;
+      ctx.fillStyle=head?'#e9eeee':'#ffffff';ctx.fillRect(M,y,tw,rh);ctx.strokeStyle='#c3c9c9';ctx.lineWidth=1.5; ctx.strokeRect(M,y,tw,rh);
+      wrapped.forEach(function(ls,i){ctx.fillStyle='#142323';ctx.font=head?'bold '+font:font;ls.forEach(function(t,k){ctx.fillText(t,x+12,y+34+k*39,widths[i]-23);});x+=widths[i];if(i<wrapped.length-1){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+rh);ctx.stroke();}});
+      y+=rh;return true;
+    }
+    function start(){
+      canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;ctx=canvas.getContext('2d');
+      ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);ctx.fillStyle='#142323';ctx.font='bold 48px "Noto Sans CJK JP",sans-serif';ctx.fillText(title,M,104,W-M*2);
+      ctx.font=font;var ss=wrap(sub,tw);ss.forEach(function(s,i){ctx.fillText(s,M,158+i*39);});
+      y=174+39*ss.length;row(headers,true);pageNo++;
+    }
+    async function finish(){
+      ctx.fillStyle='#54605d';ctx.font='24px sans-serif';ctx.fillText(String(pageNo),W-M-40,H-42);
+      var png=await pdf.embedPng(canvas.toDataURL('image/png')),p=pdf.addPage([595.28,841.89]);
+      p.drawImage(png,{x:0,y:0,width:595.28,height:841.89});canvas.width=canvas.height=1;
+    }
+    start();
+    for(var i=0;i<rows.length;i++){if(!row(rows[i],false)){await finish();start();if(!row(rows[i],false))throw new Error('1行の明細が大きすぎます。');}}
+    await finish();
+  }
+  async function makePacket(){
+    if(packetBusy)return;
+    var ids=packetSelected(),group=$('packet-group').value,early=$('packet-early').checked;
+    if(!ids.length||ids.length>100)return;
+    packetBusy=true;packetCount();$('packet-result').replaceChildren();
+    if(packetUrl){URL.revokeObjectURL(packetUrl);packetUrl='';}
+    $('packet-status').textContent='対象の注文・添付資料を確認しています…';
+    try{
+      var data = await call('getPrintPacket',ids,group,early), Lib=await loadPdfLibrary(), pdf=await Lib.create(), parsed={}, problems=[];
+      $('packet-status').textContent='集品表と注文票を作成しています…';
+      var m=new Map(),total=0;
+      data.parcels.forEach(function(p){p.lines.forEach(function(l){var k=l.code, t=m.get(k);if(!t){t={name:l.name+' '+l.design+(l.gift?'（非売品）':''),code:l.code,ids:new Map()};m.set(k,t);} t.ids.set(p.id,(t.ids.get(p.id)||0)+l.qty);total+=l.qty;});});
+      var pickRows=[];m.forEach(function(t){var pairs=Array.from(t.ids);for(var i=0;i<pairs.length;i+=12){var part=pairs.slice(i,i+12);pickRows.push(['□',t.name+'\n'+t.code,part.reduce(function(sum,a){return sum+a[1];},0),part.map(function(a){return a[0]+'×'+a[1];}).join('、')]);}});
+      await packetTable(pdf,'集品表（作業用）', (group==='goshuin'?'御朱印便（後日発送）':'グッズ便（先行発送）')+'　'+data.today+'　'+data.parcels.length+'件・合計'+total+'点', ['確認','商品・コード','数量','振り分け（発送ID×個数）'],[94,386,100,524],pickRows);
+      // Validate original PDF pages before making the internal distribution sheet.
+      for(var key of Object.keys(data.files)){try{parsed[key]=await Lib.load(packetBytes(data.files[key].b64));if(!parsed[key].getPageCount())throw Error('empty');}catch(e){parsed[key]=null;}}
+      data.parcels.forEach(function(p){p.documents=p.documents.filter(function(d){if(parsed[d.key])return true;p.missing.push(d.label+'：原本PDFを読み込めません');return false;});p.missing.forEach(function(s){problems.push(p.id+'　'+s);});});
+      var manifest=data.parcels.filter(function(p){return p.documents.length||p.missing.length;}).map(function(p){return [p.id, p.documents.map(function(d){return d.label+' '+parsed[d.key].getPageCount()+'ページ';}).join('\n')||'なし',p.missing.join('\n')||'登録済資料を印刷'];});
+      if(manifest.length)await packetTable(pdf,'添付資料・仕分け表（作業用）','注文票のみ荷物に同封。検査資料・通関書類は発送IDごとに別管理。',['発送ID','今回印刷するPDF','不足・要確認'],[250,454,400],manifest);
+      for(var p of data.parcels){
+        var sea=p.method==='OCS', lineMap=new Map();
+        p.lines.forEach(function(l){var t=lineMap.get(l.code);if(t)t.qty+=l.qty;else lineMap.set(l.code,Object.assign({},l));});
+        var rows=Array.from(lineMap.values()).map(function(l){return [l.name+' '+l.design+(l.gift?'（非売品）':'')+(sea&&l.en?'\n'+l.en+(l.gift?' (Free gift)':''):''),l.code,l.qty];});
+        var sub=data.sender+'\n注文番号'+(sea?' / Order No.':'')+'：'+p.order+'\n発送ID'+(sea?' / Shipment ID':'')+'：'+p.id+'　合計'+(sea?' / Total items':'')+' '+p.lines.reduce(function(n,l){return n+l.qty;},0)+'点\n'+(sea?'この荷物に入っている商品 / Items in this parcel':'この荷物に入っている商品');
+        await packetTable(pdf,sea?'注文票 / Order Slip':'注文票',sub,sea?['商品 / Item','コード / Code','数量 / Qty']:['商品','コード','数量'],[744,235,125],rows);
+        for(var d of p.documents){var src=parsed[d.key];for(var page of await pdf.copyPages(src,src.getPageIndices()))pdf.addPage(page);}
+      }
+      var bytes=await pdf.save();
+      if(bytes.length>65*1024*1024)throw Error('PDF容量が大きすぎます。発送IDを分けて作成してください。');
+      packetUrl=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+      var link=el('a','',problems.length?'不足資料を確認してPDFを開く・印刷':'PDFを開く・印刷');link.href=packetUrl;link.target='_blank';link.rel='noopener noreferrer';link.style.cssText='display:inline-block;background:#087469;color:white;padding:12px 16px;border-radius:6px;text-decoration:none;font-weight:bold';
+      var download=el('a','','PDF保存');download.href=packetUrl;download.download='ピッキング一括_'+group+'_'+data.today+'.pdf';download.style.marginLeft='12px';
+      var notes=problems.length?el.apply(null,['ul','warn'].concat(problems.map(function(s){return el('li','',s);}))):null;
+      $('packet-result').append(link,download,notes);$('packet-status').textContent=pdf.getPageCount()+'ページ作成。'+(problems.length?'不足・要確認資料があります。登録済み資料のみ出力します。':'登録済み資料をまとめました。')+' PDFを開いて1回印刷してください。';
+    }catch(e){$('packet-status').textContent='作成できませんでした：'+(e.message||String(e));}
+    finally{packetBusy=false;packetCount();}
+  }
+  $('packet-build').onclick=makePacket;
   function documentLinks(p) {
     if (p.method !== 'OCS') return null;
     var d = p.customs || {}, links = [], seen = {};
@@ -489,7 +662,7 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
     return el.apply(null, ['div', 's', '書類準備：' + (d.status || '要確認') + '　'].concat(links));
   }
   function draw() {
-    if (!D) return; $('all').hidden = false; $('ttl').textContent = '発送作業（' + D.title + '）'; if (!$('day').value) $('day').value = D.today;
+    if (!D) return; $('all').hidden = false; packetChoose(); $('ttl').textContent = '発送作業（' + D.title + '）'; if (!$('day').value) $('day').value = D.today;
     var st = D.parcels.filter(function (p) { return p.status === '入荷待ち'; }); $('stock').hidden = !st.length;
     if (st.length) { $('stk').textContent = st.length + '件の荷物が、御朱印の入荷を待っています（' + (D.eta ? D.eta.replace(/^\d+-0?(\d+)-0?(\d+)$/, '$1/$2') + 'ごろの予定' : '予定日は未定') + '）。届くまで、下の送り状と追跡番号の欄には出ません。'; $('come').textContent = '御朱印が届いた（' + $('day').value.replace(/^\d+-0?(\d+)-0?(\d+)$/, '$1/$2') + 'で記録）'; }
     var ck = open().filter(function (p) { return p.check; }); $('chk').hidden = !ck.length;
@@ -537,5 +710,14 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
   $('auto').onclick = function () { run('変更しています…', function (on) { D.auto = on; draw(); return on ? '自動送信を始めました。' : '自動送信を止めました。'; }, [D.auto ? 'stopAuto' : 'startAuto']); };
   run('読み込んでいます…', '準備ができました。', ['pageData']);
 })();
+  google.script.url.getLocation(function(loc) {
+    if (loc.parameter && loc.parameter.print === '1') {
+      $('packet-group').value = loc.parameter.group === 'goshuin' ? 'goshuin' : 'goods';
+      $('packet-early').checked = loc.parameter.early === '1';
+      $('packet-sea').checked = loc.parameter.sea === '1';
+      packetChoose();
+      $('packet-section').scrollIntoView();
+    }
+  });
 </script></body></html>
 `;

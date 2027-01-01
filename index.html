@@ -45,7 +45,7 @@ body{background:#f1f5f9;color:#142942;font-family:system-ui,'Hiragino Sans',sans
 #app .gz-todo button b{font-size:17px}
 #app .gz-tools{gap:10px;flex-wrap:wrap}
 #app .gz-tools :is(button,select,input:not([type=checkbox])),#gz-work,#lock :is(button,input:not([type=checkbox])){min-height:44px;border-radius:10px;font-size:15px;max-width:100%;box-sizing:border-box}
-#app #gz-work,#lock button,#pick #pk-slips:enabled{background:#087469;color:white;border:0;padding:12px 19px;font-weight:bold;display:inline-block;text-decoration:none;white-space:normal}
+#app #gz-work,#lock button,#pick #pk-slips:enabled,#pick #pk-batch:not([hidden]){background:#087469;color:white;border:0;padding:12px 19px;font-weight:bold;display:inline-block;text-decoration:none;white-space:normal}
 #app #gz-work:hover,#lock button:hover{background:#07584f}
 #app table th{background:#eaf1f7;color:#26455f;font-size:13px;padding:12px 10px}
 #app table td{padding:12px 10px;font-size:14px;border-color:#e1e9f1}
@@ -127,19 +127,21 @@ body{background:#f1f5f9;color:#142942;font-family:system-ui,'Hiragino Sans',sans
 </section>
 <section class="gz-card" id="pick">
 <h2>ピッキングと印刷</h2>
-<p class="gz-sub">商品をまとめて集め、「振り分け」の発送IDごとに配ります。行を押すと、集めた印が付きます（この端末だけに残ります）。</p>
+<p class="gz-sub">グッズ便（-A）と御朱印便（-B）は別発送です。発送便を選んで商品を集め、「振り分け」の発送IDごとに配ります。行を押すと、集めた印が付きます（この端末だけに残ります）。</p>
 <div class="gz-tools">
+<label>発送便 <select id="pk-group" aria-label="発送便"><option value="goods">グッズ便（先行）</option><option value="goshuin">御朱印便（後日）</option></select></label>
 <label class="gz-chk"><input type="checkbox" id="pk-all"> 発送日前の注文も含める（御朱印の入荷待ちは除く）</label>
 <label class="gz-chk"><input type="checkbox" id="pk-sea"> 海外のみ</label>
 <button type="button" id="pk-list">集品表を印刷</button>
-<button type="button" id="pk-slips">注文票をまとめて印刷</button>
+<button type="button" id="pk-slips">注文票のみ</button>
+<a id="pk-batch" class="gz-batch" target="_blank" rel="noopener noreferrer" hidden>集品表・注文票・添付資料を一括印刷</a>
 <button type="button" id="pk-reset">印を消す</button>
 </div>
-<p class="gz-sub">海外発送は発送IDごとに書類を確認し、必要なPDFを印刷してください。<br>
+<p class="gz-sub">一括印刷では集品表・発送ID別の同封用注文票・登録済みの添付PDFを一つにまとめます。海外発送の未登録資料は確認してください。<br>
 <a id="pk-export" target="_blank" rel="noopener noreferrer" hidden>海外ピッキング・添付書類を開く</a>　<a id="pk-ocs-csv" target="_blank" rel="noopener noreferrer" hidden>OCS送り状CSV（確認用）を開く</a></p>
 <p class="gz-sub" id="pk-sum"></p>
 <table class="pk"><thead><tr><th>集めた</th><th>商品</th><th class="n">数量</th><th>振り分け</th></tr></thead><tbody id="pk-rows"></tbody></table>
-<p class="gz-sub">注文票は1注文につきA4で1枚です。氏名と宛先は載りません。必要なときは、スプレッドシートの「注文票（SSK側）」を印刷してください。</p>
+<p class="gz-sub">注文票は発送IDごとに印刷し、商品の中に同封します。氏名・宛先・社内チェックは載りません。集品表は作業用、検査・通関資料は別管理です。</p>
 </section>
 <section class="gz-card" id="parcels" style="scroll-margin-top:12px">
 <h2>荷物の一覧</h2>
@@ -176,7 +178,7 @@ body{background:#f1f5f9;color:#142942;font-family:system-ui,'Hiragino Sans',sans
 </div>
 </div>
 <div id="sheet" hidden></div>
-<script src="app.js"></script>
+<script src="app.js?v=packet-4"></script>
 <script src="lock.js"></script>
 </body>
 </html>

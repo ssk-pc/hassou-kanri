@@ -18,7 +18,7 @@ function start(DATA) {
       u.search = ''; u.hash = 'gid=' + gid; el.href = u.href; el.hidden = false;
     }
   }
-  if (/^https:\/\/script\.google\.com\//.test(DATA.work || '')) { const w = document.getElementById('gz-work'); w.href = DATA.work; document.getElementById('work').hidden = false; }
+  if (/^https:\/\/script\.google\.com\//.test(DATA.work || '')) { const w = document.getElementById('gz-work'); w.href = DATA.work; document.getElementById('work').hidden = false; const p = document.getElementById('pk-batch'); p.href = DATA.work; p.hidden = false; }
 
 const $$ = (s) => document.querySelectorAll(s);
 const state = {st: '', td: '', q: '', m: ''};
@@ -58,7 +58,7 @@ dash.draw('rows', (el) => {
     const tk = cell('', 'nw');
     if (r.tracking && /^https:\/\//.test(r.url)) { const a = document.createElement('a'); a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = r.tracking; tk.append(a); } else tk.textContent = r.tracking;
     tr.append(cell(r.id), st, cell(r.todo, r.todo ? 'warn' : ''), cell(r.items), cell(r.method, 'nw'), tk, cell(md(r.shipped), 'nw'), cell(md(r.start) + (r.status === '入荷待ち' ? ' 入荷予定' : ''), 'nw'));
-    const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'pb'; pb.textContent = '印刷'; pb.setAttribute('aria-label', '注文' + r.order + 'の注文票を印刷'); pb.onclick = () => window.printOrder(r.order); const pt = document.createElement('td'); pt.append(pb); tr.append(pt);
+    const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'pb'; pb.textContent = '同封用'; pb.setAttribute('aria-label', '発送ID' + r.id + 'の同封用注文票を印刷'); pb.onclick = () => window.printParcel(r.id); const pt = document.createElement('td'); pt.append(pb); tr.append(pt);
     ['発送ID', '状態', '要対応', '内容', '配送方法', '追跡番号', '発送日', '発送開始日'].forEach((l, i) => { tr.children[i].dataset.l = l; });
     return tr;
   }));
@@ -141,7 +141,7 @@ dash.onData(notes);
     // 非売品も1行として数える
     const expand = (list) => list.flatMap((l) => [l, ...l.gifts.map((g) => ({ id: l.id, order: l.order, code: g, product: prod[g] ? prod[g].product : g, design: prod[g] ? prod[g].design : '', qty: l.qty, gift: true }))]);
     const merge = (list) => { const m = new Map(); list.forEach((l) => { const k = l.id + '|' + l.code; if (m.has(k)) m.get(k).qty += l.qty; else m.set(k, { ...l }); }); return [...m.values()].sort((a, b) => (pos[a.code] ?? 999) - (pos[b.code] ?? 999)); };
-    const target = () => { const ok = $('pk-all').checked ? ['発送待ち', '発送日前'] : ['発送待ち']; return DATA.lines.filter((l) => parcel[l.id] && ok.includes(parcel[l.id].status) && (!$('pk-sea').checked || parcel[l.id].area === '海外')); };
+    const target = () => { const ok = $('pk-all').checked ? ['発送待ち', '発送日前'] : ['発送待ち'], suffix = $('pk-group').value === 'goshuin' ? '-B' : '-A'; return DATA.lines.filter((l) => parcel[l.id] && ok.includes(parcel[l.id].status) && l.id.endsWith(suffix) && (!$('pk-sea').checked || parcel[l.id].area === '海外')); };
     const totals = () => {
       const m = new Map();
       merge(expand(target())).forEach((l) => { if (!m.has(l.code)) m.set(l.code, { ...l, qty: 0, to: [] }); const t = m.get(l.code); t.qty += l.qty; t.to.push(l.id + '×' + l.qty); });
@@ -153,7 +153,7 @@ dash.onData(notes);
     const draw = () => {
       const list = totals(), orders = [...new Set(target().map((l) => l.order))];
       $('pk-sum').textContent = list.length ? orders.length + '注文、' + list.length + '種類、合計' + list.reduce((a, l) => a + l.qty, 0) + '点（非売品を含む）' : '対象の注文はありません。';
-      $('pk-slips').textContent = '注文票をまとめて印刷（' + orders.length + '枚）';
+      $('pk-slips').textContent = '注文票のみ（' + new Set(target().map((l) => l.id)).size + '件）';
       $('pk-slips').disabled = $('pk-list').disabled = !list.length;
       $('pk-rows').replaceChildren(...list.map((l) => {
         // 数量か配り先が変わったら、印は自動で外れる
@@ -165,32 +165,24 @@ dash.onData(notes);
       }));
     };
     const table = (heads, rows) => h('table', '', h('thead', '', h('tr', '', ...heads.map((x) => h('th', '', ...[].concat(x))))), h('tbody', '', ...rows));
-    const slip = (order) => {
-      const parcels = DATA.orders.filter((o) => o.order === order), sea = parcels.some((p) => p.area === '海外');
+    // 同封する購入者向けの注文票。発送IDの荷物だけを印刷し、社内チェックや税関資料を混在させない。
+    const slip = (id) => {
+      const p = parcel[id], sea = p.area === '海外';
       const L = (ja, e) => sea ? [ja, h('small', '', e)] : [ja];
-      const lines = merge(expand(DATA.lines.filter((l) => l.order === order)));
-      const name = (l) => { const a = [l.product, l.design].filter(Boolean).join('　'); return sea ? [a, h('small', '', [en[l.product] || l.product, en[l.design] || l.design].join(' - ')), exportHint(l) && h('small', '', exportHint(l))] : [a]; };
+      const lines = merge(expand(DATA.lines.filter((l) => l.id === id)));
+      const name = (l) => { const ja = [l.product, l.design].filter(Boolean).join('　') + (l.gift ? '（非売品）' : ''); return sea ? [ja, h('small', '', [en[l.product] || l.product, en[l.design] || l.design].filter(Boolean).join(' - ') + (l.gift ? ' (Free gift)' : ''))] : [ja]; };
       const field = (ja, e, v) => h('div', 'f', h('span', '', ...L(ja, e)), h('b', '', ...[].concat(v || '')));
-      // 商品と非売品を分けて数える。箱に入れる実際の数と合わせるため
-      const count = (ls) => {
-        const n = ls.filter((l) => !l.gift).reduce((a, l) => a + l.qty, 0), g = ls.filter((l) => l.gift).reduce((a, l) => a + l.qty, 0);
-        const ja = g ? '商品' + n + '＋非売品' + g + '＝計' + (n + g) + '点' : n + '点';
-        return sea ? [ja, h('small', '', g ? 'Items ' + n + ' + Free gifts ' + g + ' = ' + (n + g) : 'Total ' + n)] : [ja];
-      };
-      const p0 = parcels[0] || {};
+      const n = lines.filter((l) => !l.gift).reduce((a,l)=>a+l.qty,0), g = lines.filter((l)=>l.gift).reduce((a,l)=>a+l.qty,0);
       return h('div', 'a4', h('div', 'in',
-        h('div', 'top', h('div', '', h('h1', '', sea ? '注文票 / Order Slip' : '注文票'), h('div', 'no', h('span', '', ...L('注文番号', 'Order No.')), h('b', '', order))), h('div', 'from', DATA.sender ? DATA.sender.ja : '', sea && DATA.sender ? h('small', '', DATA.sender.en) : '')),
-        h('div', 'fs', field('注文日', 'Order date', jp(p0.order_date)), field('お名前', 'Name', ''), field('合計点数', 'Total items', count(lines))),
-        ...parcels.map((p) => h('section', '',
-          h('h2', '', p.id, h('span', '', ...L('配送方法 ' + p.method, 'Carrier: ' + ({ 'ネコポス': 'Yamato Nekopos', '佐川急便': 'Sagawa Express' }[p.method] || p.method))), h('span', '', ...L('追跡番号 ' + (p.tracking || '＿＿＿＿＿＿＿＿'), 'Tracking No.')), p.shipped ? h('span', '', ...L('発送日 ' + jp(p.shipped), 'Shipped on')) : '', h('span', 'cnt', ...count(lines.filter((l) => l.id === p.id)).map((x, i) => i ? x : 'この荷物：' + x)), p.status === '入荷待ち' ? h('span', 'hold', ...L('入荷待ち（' + jp(p.start).replace(/^\d+\//, '') + 'ごろ）後日発送', 'Ships later')) : ''),
-          table([L('確認', 'Check'), L('商品', 'Item'), L('商品コード', 'Code'), L('数量', 'Qty')], lines.filter((l) => l.id === p.id).map((l) => h('tr', '', h('td', 'c', '□'), h('td', '', ...name(l)), h('td', 'code', l.code), h('td', 'q', String(l.qty)))))
-        )),
-        sea ? h('div', '', h('b', '', 'OCS海外発送：□ AWB　□ Invoice　□ 付随書類の確認'), h('small', '', '発送IDを「海外ピッキング・添付書類（SSK側）」で選択し、対象商品の試験報告書・補足証明書を開いて印刷。税関申告・添付内容は仕向国別に確認。')) : '',
-        h('div', 'work', h('span', '', ...L('検品者 ＿＿＿＿＿＿', 'Checked by')), h('span', '', ...L('検品日 ＿＿＿＿＿＿', 'Date')), ...parcels.filter((p) => /未入力|ネコポス可否/.test(p.todo)).map((p) => h('span', '', '要確認：' + p.id + ' ' + p.todo.split('、').filter((x) => !/^発送待ち/.test(x)).join('、'))), parcels[0] && parcels[0].other ? h('span', '', '同じ方の別注文：' + parcels[0].other) : ''),
+        h('div', 'top', h('div', '', h('h1', '', sea ? '注文票 / Order Slip' : '注文票'), h('div', 'no', h('span', '', ...L('注文番号', 'Order No.')), h('b', '', p.order))), h('div', 'from', DATA.sender ? DATA.sender.ja : '', sea && DATA.sender ? h('small', '', DATA.sender.en) : '')),
+        h('div', 'fs', field('発送ID', 'Shipment ID', p.id), field('注文日', 'Order date', jp(p.order_date)), field('合計点数', 'Total items', String(n+g))),
+        h('section', '', h('h2', '', ...L('この荷物に入っている商品', 'Items in this parcel')),
+          table([L('商品', 'Item'), L('商品コード', 'Code'), L('数量', 'Qty')], lines.map((l) => h('tr', '', h('td', '', ...name(l)), h('td', 'code', l.code), h('td', 'q', String(l.qty)))))),
+        h('p', '', ...L('ご注文ありがとうございます。', 'Thank you for your order.'))
       ));
     };
     const listPage = () => h('div', 'a4', h('div', 'in',
-      h('div', 'top', h('div', '', h('h1', '', '集品表')), h('div', 'from', jp(day) + ' 取り込み分')), h('p', '', $('pk-sum').textContent),
+      h('div', 'top', h('div', '', h('h1', '', $('pk-group').value === 'goshuin' ? '集品表（御朱印便）' : '集品表（グッズ便）')), h('div', 'from', jp(day) + ' 取り込み分')), h('p', '', $('pk-sum').textContent),
       table(['集めた', '商品', '柄', '数量', '振り分け（発送ID×個数）'], totals().map((l) => h('tr', '', h('td', 'c', '□'), h('td', '', l.product, exportHint(l) && h('small', '', exportHint(l))), h('td', '', l.design), h('td', 'q', String(l.qty)), h('td', '', l.to.join('、')))))));
     // A4の1ページに収まるまで文字を小さくする。読めない大きさになる場合だけ次のページへ続ける
     const fit = (page, min) => { const box = page.firstChild; let s = 15; for (; s >= min; s -= 0.5) { box.style.fontSize = s + 'px'; if (box.offsetHeight <= page.clientHeight) return true; } page.classList.add('long'); box.style.fontSize = Math.max(min, 9) + 'px'; return false; };
@@ -200,11 +192,12 @@ dash.onData(notes);
       addEventListener('afterprint', () => { document.title = old; }, { once: true });
       window.print();
     };
-    window.printOrder = (order) => print([slip(order)], '注文票_' + order, 6.5);
-    $('pk-slips').onclick = () => print([...new Set(target().map((l) => l.order))].map(slip), '注文票_' + day, 6.5);
+    window.printParcel = (id) => { if (parcel[id]) print([slip(id)], '同封用注文票_' + id, 6.5); };
+    $('pk-slips').onclick = () => print([...new Set(target().map((l) => l.id))].map(slip), '注文票_' + day, 6.5);
     $('pk-list').onclick = () => print([listPage()], '集品表_' + day, 8);
     $('pk-reset').onclick = () => { marks = {}; save(); draw(); };
-    $('pk-all').onchange = $('pk-sea').onchange = draw;
+    $('pk-all').onchange = $('pk-sea').onchange = $('pk-group').onchange = draw;
+    $('pk-batch').onclick = () => { const u = new URL(DATA.work); u.searchParams.set('print','1'); u.searchParams.set('group',$('pk-group').value); if ($('pk-all').checked) u.searchParams.set('early','1'); if ($('pk-sea').checked) u.searchParams.set('sea','1'); $('pk-batch').href = u.href; };
     draw();
   }
 
