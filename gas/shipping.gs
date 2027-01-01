@@ -105,7 +105,8 @@ const PACK_BOXES = [
   { key: 'A', label: 'A 厚紙封筒', code: 'EMS-A4', inside: [329, 239, 7], outside: [34, 25, 1], weight: 64 },
   { key: 'B', label: 'B ネコポス箱', code: 'CL-YPAK-H29', inside: [322, 216, 20], outside: [33.9, 23, 2.9], weight: 103 },
   { key: 'C', label: 'C 60サイズ箱', code: 'M-60', inside: [252, 184, 106], outside: [26.6, 19.6, 12], weight: 155 },
-  { key: 'D', label: 'D 80サイズ箱', code: 'MA80-024', inside: [367, 257, 114], outside: [38.1, 27.1, 13.2], weight: 293 }
+  { key: 'D', label: 'D 80サイズ箱', code: 'MA80-024', inside: [367, 257, 114], outside: [38.1, 27.1, 13.2], weight: 293 },
+  { key: 'E', label: 'E 100サイズ箱', code: 'MA100-007', inside: [398, 297, 246], outside: [41.2, 31.1, 26.6], weight: 490 }
 ];
 function packFits_(units, box) {
   const sorts = [(a, b) => b[0] * b[1] - a[0] * a[1], (a, b) => b[0] * b[1] * b[2] - a[0] * a[1] * a[2], (a, b) => b[2] - a[2] || b[0] * b[1] - a[0] * a[1]];
