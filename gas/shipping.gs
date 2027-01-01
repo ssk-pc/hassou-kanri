@@ -709,8 +709,7 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
   $('keep').onclick = function () { var r = typed(); if (!$('day').value) { say('発送日を入れてください。', true); return; } run('保存しています…', r.length + '件の追跡番号を登録しました。', ['saveTracking', r]); };
   $('auto').onclick = function () { run('変更しています…', function (on) { D.auto = on; draw(); return on ? '自動送信を始めました。' : '自動送信を止めました。'; }, [D.auto ? 'stopAuto' : 'startAuto']); };
   run('読み込んでいます…', '準備ができました。', ['pageData']);
-})();
-  google.script.url.getLocation(function(loc) {
+  if (google.script.url && google.script.url.getLocation) google.script.url.getLocation(function(loc) {
     if (loc.parameter && loc.parameter.print === '1') {
       $('packet-group').value = loc.parameter.group === 'goshuin' ? 'goshuin' : 'goods';
       $('packet-early').checked = loc.parameter.early === '1';
@@ -719,5 +718,6 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
       $('packet-section').scrollIntoView();
     }
   });
+})();
 </script></body></html>
 `;
