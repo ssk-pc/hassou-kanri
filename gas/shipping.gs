@@ -64,7 +64,7 @@ function pageData() {
   // 壊れ物の商品は「設定・使い方」の「壊れ物注意の商品」（カンマ区切り）で変えられる
   const fragile = String(cfg['壊れ物注意の商品'] || 'マグカップ,タンブラー').split(/[,、，\n]/).map(x => x.trim()).filter(Boolean).map(x => x.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&')), fragileRe = new RegExp(fragile.join('|'));
   const waiting = {}; parcels.forEach(p => { if (p.id.endsWith('-B') && !p.no) waiting[p.order] = true; });
-  parcels.forEach(p => { p.rule = docRule_(p.method, p.country, p.lines, cfg); p.pack = pack_(p.lines, fragileRe); p.later = p.id.endsWith('-A') && !!waiting[p.order]; });
+  parcels.forEach(p => { p.rule = docRule_(p.method, p.country, p.lines, cfg); p.pack = packFor_(p, fragileRe); p.later = p.id.endsWith('-A') && !!waiting[p.order]; });
   return {
     exportPick: pick ? book.getUrl().split('#')[0] + '#gid=' + pick.getSheetId() : '',
     today: ymd_(new Date()), title: SpreadsheetApp.getActive().getName(), parcels: parcels, live: cfg['送信モード'] === '本番', testTo: String(cfg['テスト送信先'] || ''), auto: autoOn_(), eta: ymd_(cfg['御朱印の入荷予定日（目安）']), arrived: ymd_(cfg['御朱印の入荷日']),
@@ -141,6 +141,32 @@ function packCalc_(lines, fragileRe) {
   if (!box) return { key: '', label: '大きい箱か2個口（実物で確認）', gross: unknown ? 0 : Math.ceil((gross + 400) / 10) * 10, fragile: fragile };
   const g = Math.ceil((gross + box.weight) / 10) * 10;
   return { key: box.key, label: box.label, code: box.code, gross: g, fragile: fragile, method: /[AB]/.test(box.key) && g <= 900 ? 'ネコポス' : '佐川急便', size: box.outside, volume: Math.ceil(box.outside[0] * box.outside[1] * box.outside[2] / 50) / 100 };
+}
+
+// すでに決まっている配送方法に合わせて資材を選ぶ。送り状を出したあとに配送方法を変えずに済むようにする
+function packFor_(p, fragileRe) {
+  const base = pack_(p.lines, fragileRe); let k = Object.assign({}, base);
+  if (p.method === 'ネコポス' && !p.check && !/[AB]/.test(k.key)) {
+    const units = []; p.lines.forEach(l => { const d = PACK_ITEMS[l.name]; for (let i = 0; d && i < l.qty && i < 300; i++) units.push(d); });
+    const box = k.fragile ? null : PACK_BOXES.filter(b => /[AB]/.test(b.key)).find(b => packFits_(units, b.key === 'A' ? [338, 248, 9] : [331, 225, 23]));
+    if (box) { const net = base.gross - (PACK_BOXES.find(b => b.key === base.key) || { weight: 400 }).weight; k = Object.assign(k, { key: box.key, label: box.label, code: box.code, size: box.outside, gross: Math.ceil((net + box.weight) / 10) * 10, method: 'ネコポス', tight: true }); }
+  }
+  k.notes = packNotes_(p, k); return k;
+}
+/** ピッキングリストに載せる梱包の注意。どれも送り状を変えずに済む方法にする */
+function packNotes_(p, k) {
+  const has = re => p.lines.some(l => re.test(l.name)), out = [], neko = p.method === 'ネコポス' && !p.check;
+  if (k.fragile) out.push('割れ物は1個ずつ緩衝材で包み、底・上・すき間にも詰める。振って動かないこと。「壊れ物注意」シールを貼る');
+  if (has(/色紙|ポストカード|クリアファイル|御朱印(?!帳)/)) out.push(k.fragile || /[CDE]/.test(k.key) ? '紙物は折れないよう平らに入れ、割れ物や重い物を直接のせない' : '紙物は折り曲げず、角をつぶさない');
+  if (k.gross > 5000) out.push('約' + (k.gross / 1000).toFixed(1) + 'kgと重い。箱の底をテープで十字に補強する');
+  if (neko) {
+    out.push('閉じたら厚さを測り、3cm以内にする。重ねずに平らに並べる');
+    if (k.key === 'A') out.push(has(/色紙/) ? '封筒に入らないときは、厚紙2枚ではさんで紙で包む（長辺34cm・3辺合計60cm・厚さ3cm以内）。送り状はそのまま' : '封筒に入らないときは B ネコポス箱へ。送り状はそのまま');
+    else if (k.key === 'B') out.push('3cmを超えるときは出荷せず、責任者に確認（送り状は破らない）');
+    else out.push('ネコポスに入らない可能性。送り状を出す前に配送方法を確認');
+  } else if (p.method === '佐川急便') out.push(k.key === 'E' || !k.key ? '必ず1箱にまとめる（2個口にしない）。入らないときは手持ちの大きい箱へ。送り状はそのまま' : '入らないときは1つ大きい箱（' + { A: 'B→C', B: 'C→D', C: 'D→E', D: 'E' }[k.key] + '）へ。2個口にしない。送り状はそのまま');
+  else if (p.method === 'OCS') out.push('送り状に重さとサイズが入るので、指定の箱を使い1箱にまとめる。変えたときは実際の重さとサイズをOCSへ伝える');
+  return out;
 }
 
 /* 添付資料の国別ルール。「設定・使い方」シートのA列に「試験報告書を付ける国」「試験報告書を付けない国」、B列に国名（カンマ区切り）を書くと、その指定を優先する */
@@ -261,6 +287,7 @@ function write_(rows, make) {
       const id = String(r.id); if (!known[id]) throw new Error(id + ': 発送一覧にない発送IDです');
       const val = make(r, now);
       if (id in at && v[at[id]][col['メール送信日時']] !== '' && !(COL.csv in val)) throw new Error(id + ': メール送信済みのため変更できません');
+      if (id in at && '配送方法の変更' in val && v[at[id]][col[COL.csv]] !== '' && v[at[id]][col['配送方法の変更']] !== val['配送方法の変更']) throw new Error(id + ': 送り状CSVを作成済みのため、配送方法は変更できません。送り状を出し直すときだけ、「発送入力」の「送り状CSV作成日時」を消してから変更してください');
       return { id: id, val: val };
     });
     plan.forEach(p => {
@@ -727,7 +754,7 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
       put('ピッキングリスト　外に仮止め → 送り状を貼ったら外す', L + 16, y + 38, 28, true, '#ffffff', W - 200); put(no, R - 16, y + 38, 28, true, '#ffffff', 160, 'right');
       y += 54;
       put(p.id, L, y + 84, 82, true, '', 560);
-      var how = p.check ? 'ネコポス？ 佐川？' : p.method; if (draw) { ctx.strokeStyle = '#142323'; ctx.lineWidth = 4; ctx.strokeRect(R - 400, y + 20, 398, 74); } put(how, R - 201, y + 72, 42, true, '', 376, 'center');
+      var how = p.check ? '配送方法 未定' : p.method; if (draw) { ctx.strokeStyle = '#142323'; ctx.lineWidth = 4; ctx.strokeRect(R - 400, y + 20, 398, 74); } put(how, R - 201, y + 72, 42, true, '', 376, 'center');
       y += 148; put((p.to || '氏名なし') + ' 様', L, y, 42, true, '', 700); put((p.place || '') + '　計' + total + '点', R, y, 34, true, '', 400, 'right');
       // 梱包資材：記号を大きく、名前と品番を横に
       y += 78; if (draw) { ctx.fillStyle = p.pack.key ? '#142323' : '#b3261e'; ctx.fillRect(L, y - 54, 68, 68); } put(p.pack.key || '？', L + 34, y, 54, true, '#ffffff', 60, 'center');
@@ -757,7 +784,12 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
       text.forEach(function (t) { ty += 30; put(t, L + 20, ty, 24, false, '', W - 40); }); en.forEach(function (t) { ty += 30; put(t, L + 20, ty, 22, false, '', W - 40); }); y += bh;
     }
     if (kind === 'pick') {
-      var notes = []; if (p.later) notes.push('御朱印は後日の別便です（この荷物には入れない）'); if (p.check) notes.push('□ 厚み3cm・重さ1kg・長辺34cm・3辺合計60cm以内 → ネコポス　　□ 超える → 佐川急便');
+      var tips = p.pack.notes || [], ts = Math.max(20, Math.round(25 * scale)), tl = Math.round(ts * 1.32), blocks = tips.map(function (t) { return wrap(t, W - 74, ts); }), th = blocks.reduce(function (n, b) { return n + b.length * tl; }, 0) + 20;
+      if (tips.length) {
+        y += 12; if (draw) { ctx.fillStyle = '#fff4dc'; ctx.fillRect(L, y, W, th); ctx.strokeStyle = '#c98a10'; ctx.lineWidth = 2; ctx.strokeRect(L, y, W, th); }
+        var ny = y + 6; blocks.forEach(function (b) { if (draw) { ctx.strokeStyle = '#142323'; ctx.lineWidth = 2; ctx.strokeRect(L + 14, ny + tl * .22, ts * .8, ts * .8); } b.forEach(function (t) { ny += tl; put(t, L + 50, ny - tl * .12, ts, false, '', W - 64); }); }); y += th;
+      }
+      var notes = []; if (p.later) notes.push('御朱印は後日の別便です（この荷物には入れない）'); if (p.check) notes.push('配送方法が未定です。送り状を出す前に「1 配送方法を決める」で決めてください');
       if (p.bad && p.bad.length) notes.push('送り状に入りません：' + p.bad.join('、'));
       if (p.rule) notes.push(p.rule); if (p.documents.length) notes.push('この後に出る書類：' + p.documents.map(function (d) { return d.label; }).join('、')); if (p.missing.length) notes.push('不足：' + p.missing.join('、'));
       y += 8; notes.forEach(function (t) { wrap(t, W, 24).forEach(function (q) { y += 32; put(q, L, y, 24, false, /^(不足|送り状)/.test(t) ? '#b3261e' : '', W); }); });
@@ -778,7 +810,7 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
     for (var kind of ['pick', 'slip']) {
       var k = fit(ctx, kind, 1754);
       if (k) { var one = page(); packetSheet(one, kind, p, 0, 1754, k, true, no, sender); await add(one); }
-      else await packetTable(pdf, kind === 'pick' ? 'ピッキングリスト（外に仮止め）' : p.method === 'OCS' ? '注文票 / Order Slip' : '注文票', (kind === 'pick' ? no + '　' + p.to + ' 様　' + p.method + '　梱包資材：' + p.pack.label + (p.pack.fragile ? '　【壊れ物注意】' : '') + '　' + p.missing.map(function (m) { return '不足：' + m; }).join('　') : sender) + (kind === 'slip' && p.later ? '\n【御朱印は別便でお届けします】ご注文の限定御朱印は、準備が整いしだい、後日あらためて発送いたします。' + (p.method === 'OCS' ? ' Your limited goshuin will be shipped separately at a later date.' : '') : '') + '\n発送ID：' + p.id + '　注文番号：' + p.order, ['商品', 'コード', '数量'], [744, 235, 125], p.lines.map(function (l) { return [(kind === 'pick' ? '□ ' : '') + l.name + ' ' + l.design + (l.gift ? '（非売品）' : '') + (kind === 'slip' && p.method === 'OCS' && l.en ? '\n' + l.en : ''), l.code, l.qty]; }));
+      else await packetTable(pdf, kind === 'pick' ? 'ピッキングリスト（外に仮止め）' : p.method === 'OCS' ? '注文票 / Order Slip' : '注文票', (kind === 'pick' ? no + '　' + p.to + ' 様　' + p.method + '　梱包資材：' + p.pack.label + (p.pack.fragile ? '　【壊れ物注意】' : '') + '　' + p.missing.concat(p.pack.notes || []).join('　') : sender) + (kind === 'slip' && p.later ? '\n【御朱印は別便でお届けします】ご注文の限定御朱印は、準備が整いしだい、後日あらためて発送いたします。' + (p.method === 'OCS' ? ' Your limited goshuin will be shipped separately at a later date.' : '') : '') + '\n発送ID：' + p.id + '　注文番号：' + p.order, ['商品', 'コード', '数量'], [744, 235, 125], p.lines.map(function (l) { return [(kind === 'pick' ? '□ ' : '') + l.name + ' ' + l.design + (l.gift ? '（非売品）' : '') + (kind === 'slip' && p.method === 'OCS' && l.en ? '\n' + l.en : ''), l.code, l.qty]; }));
     }
   }
   async function makePacket(ids,group){
