@@ -143,14 +143,9 @@ function packCalc_(lines, fragileRe) {
   return { key: box.key, label: box.label, code: box.code, gross: g, fragile: fragile, method: /[AB]/.test(box.key) && g <= 900 ? 'ネコポス' : '佐川急便', size: box.outside, volume: Math.ceil(box.outside[0] * box.outside[1] * box.outside[2] / 50) / 100 };
 }
 
-// すでに決まっている配送方法に合わせて資材を選ぶ。送り状を出したあとに配送方法を変えずに済むようにする
+// 資材と、梱包の注意を決める。ネコポスは厚さ3cm以内の A・B だけ。C・D・E はネコポス不可
 function packFor_(p, fragileRe) {
-  const base = pack_(p.lines, fragileRe); let k = Object.assign({}, base);
-  if (p.method === 'ネコポス' && !p.check && !/[AB]/.test(k.key)) {
-    const units = []; p.lines.forEach(l => { const d = PACK_ITEMS[l.name]; for (let i = 0; d && i < l.qty && i < 300; i++) units.push(d); });
-    const box = k.fragile ? null : PACK_BOXES.filter(b => /[AB]/.test(b.key)).find(b => packFits_(units, b.key === 'A' ? [338, 248, 9] : [331, 225, 23]));
-    if (box) { const net = base.gross - (PACK_BOXES.find(b => b.key === base.key) || { weight: 400 }).weight; k = Object.assign(k, { key: box.key, label: box.label, code: box.code, size: box.outside, gross: Math.ceil((net + box.weight) / 10) * 10, method: 'ネコポス', tight: true }); }
-  }
+  const k = Object.assign({}, pack_(p.lines, fragileRe));
   k.notes = packNotes_(p, k); return k;
 }
 /** ピッキングリストに載せる梱包の注意。どれも送り状を変えずに済む方法にする */
@@ -161,9 +156,9 @@ function packNotes_(p, k) {
   if (k.gross > 5000) out.push('約' + (k.gross / 1000).toFixed(1) + 'kgと重い。箱の底をテープで十字に補強する');
   if (neko) {
     out.push('閉じたら厚さを測り、3cm以内にする。重ねずに平らに並べる');
-    if (k.key === 'A') out.push(has(/色紙/) ? '封筒に入らないときは、厚紙2枚ではさんで紙で包む（長辺34cm・3辺合計60cm・厚さ3cm以内）。送り状はそのまま' : '封筒に入らないときは B ネコポス箱へ。送り状はそのまま');
+    if (k.key === 'A') out.push('封筒に入らないときは B ネコポス箱へ（C・D・Eは不可）。送り状はそのまま');
     else if (k.key === 'B') out.push('3cmを超えるときは出荷せず、責任者に確認（送り状は破らない）');
-    else out.push('ネコポスに入らない可能性。送り状を出す前に配送方法を確認');
+    else out.push('ネコポス不可（A・Bに入らない）。送り状を出す前に佐川急便へ変える');
   } else if (p.method === '佐川急便') out.push(k.key === 'E' || !k.key ? '必ず1箱にまとめる（2個口にしない）。入らないときは手持ちの大きい箱へ。送り状はそのまま' : '入らないときは1つ大きい箱（' + { A: 'B→C', B: 'C→D', C: 'D→E', D: 'E' }[k.key] + '）へ。2個口にしない。送り状はそのまま');
   else if (p.method === 'OCS') out.push('送り状に重さとサイズが入るので、指定の箱を使い1箱にまとめる。変えたときは実際の重さとサイズをOCSへ伝える');
   return out;
@@ -252,11 +247,15 @@ function saveTracking(rows) {
 function clearTracking(id) { return write_([{ id: id }], () => ({ '追跡番号': '', '発送日': '', [COL.stamp]: '' })); }
 function saveMethod(id, method) {
   if (['ネコポス', '佐川急便', 'OCS'].indexOf(method) < 0) throw new Error('配送方法を確認してください');
+  nekoOnly_(method === 'ネコポス' ? [id] : []);
   return write_([{ id: id }], () => ({ '配送方法の変更': method }));
 }
+/** ネコポスにできるのは、厚さ3cm以内の A・B に入る荷物だけ */
+function nekoOnly_(ids) { if (!ids.length) return; const ok = {}; pageData().parcels.forEach(p => { ok[p.id] = p.pack.method === 'ネコポス'; }); const ng = ids.filter(i => !ok[i]); if (ng.length) throw new Error(ng.slice(0, 5).join('、') + ': A・Bの梱包資材に入らないため、ネコポスにはできません'); }
 /** 目安どおりに、まとめて配送方法を決める */
 function saveMethods(rows) {
   if (!Array.isArray(rows) || !rows.length || rows.length > 600 || rows.some(r => ['ネコポス', '佐川急便'].indexOf(r.method) < 0)) throw new Error('配送方法を確認してください');
+  nekoOnly_(rows.filter(r => r.method === 'ネコポス').map(r => String(r.id)));
   return write_(rows.map(r => ({ id: String(r.id), method: r.method })), r => ({ '配送方法の変更': r.method }));
 }
 /** 御朱印が届いた日を設定に入れる。入荷待ちの荷物が発送待ちに変わる */
@@ -610,7 +609,7 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
   var CARS = [
     { method: 'ネコポス', title: 'ネコポス（ヤマト B2クラウド）', file: 'ネコポス_B2クラウド',
       need: function () { return [!D.cfg.yCode && '請求先顧客コード', !D.cfg.yFare && '運賃管理番号'].filter(Boolean); },
-      check: function (p) { var a = tidy(p.pref + p.addr), o = home(p); if (len(a) > 32) o.push('住所が全角32文字を超えています'); if (len(tidy(p.bldg)) > 16) o.push('建物名が全角16文字を超えています'); if (len(tidy(p.name)) > 16) o.push('氏名が全角16文字を超えています'); return o; },
+      check: function (p) { var a = tidy(p.pref + p.addr), o = home(p); if (p.pack.method !== 'ネコポス') o.push('A・Bの梱包資材に入らないためネコポス不可'); if (len(a) > 32) o.push('住所が全角32文字を超えています'); if (len(tidy(p.bldg)) > 16) o.push('建物名が全角16文字を超えています'); if (len(tidy(p.name)) > 16) o.push('氏名が全角16文字を超えています'); return o; },
       rows: function (ps, day) { return [Y].concat(ps.map(function (p) { return put(Y, { 'お客様管理番号': p.id, '送り状種類': 'A', '出荷予定日': day.replace(/-/g, '/'), 'お届け先電話番号': tel(p.tel), 'お届け先郵便番号': zip(p.zip), 'お届け先住所': tidy(p.pref + p.addr), 'お届け先住所（アパートマンション名）': tidy(p.bldg), 'お届け先名': tidy(p.name), '敬称': '様', 'ご依頼主電話番号': tel(D.cfg.tel), 'ご依頼主郵便番号': zip(D.cfg.zip), 'ご依頼主住所': tidy(D.cfg.addr), 'ご依頼主名': tidy(D.cfg.name), '品名１': tidy(goods(p)), 'ご請求先顧客コード': D.cfg.yCode, 'ご請求先分類コード': D.cfg.yClass, '運賃管理番号': D.cfg.yFare }); })); } },
     { method: '佐川急便', title: '佐川急便（e飛伝Ⅲ）', file: '佐川_e飛伝3', need: function () { return D.cfg.sCode ? [] : ['お客様コード']; },
       check: function (p) { var o = home(p), a = cut(wide(p.pref + p.addr), wide(p.bldg)); if (a.join('').length < (wide(p.pref + p.addr) + wide(p.bldg)).length) o.push('住所が全角48文字を超えています'); if (wide(p.name).length > 32) o.push('氏名が長すぎます'); if (!/^[0-9A-Za-z-]{1,16}$/.test(p.id)) o.push('発送IDが半角英数16文字を超えています'); return o; },
@@ -865,10 +864,10 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
     if (!D) return; $('all').hidden = false; packetChoose(); $('ttl').textContent = '発送作業（' + D.title + '）'; if (!$('day').value) $('day').value = D.today;
     var st = D.parcels.filter(function (p) { return p.status === '入荷待ち'; }); $('stock').hidden = !st.length;
     if (st.length) { $('stk').textContent = st.length + '件の荷物が、御朱印の入荷を待っています（' + (D.eta ? D.eta.replace(/^\d+-0?(\d+)-0?(\d+)$/, '$1/$2') + 'ごろの予定' : '予定日は未定') + '）。届くまで、下の送り状と追跡番号の欄には出ません。'; $('come').textContent = '御朱印が届いた（' + $('day').value.replace(/^\d+-0?(\d+)-0?(\d+)$/, '$1/$2') + 'で記録）'; }
-    var ck = open().filter(function (p) { return p.check || (p.method !== 'OCS' && !p.fixed && !p.csv && p.pack.method && p.pack.method !== p.method); }), can = ck.filter(function (p) { return p.pack.method; }), nn = can.filter(function (p) { return p.pack.method === 'ネコポス'; }).length;
+    var ck = open().filter(function (p) { return p.check || (p.method !== 'OCS' && !p.csv && p.pack.method && p.pack.method !== p.method && (!p.fixed || p.method === 'ネコポス')); }), can = ck.filter(function (p) { return p.pack.method; }), nn = can.filter(function (p) { return p.pack.method === 'ネコポス'; }).length;
     $('chk').hidden = !ck.length; $('chk-all').hidden = !can.length; $('chk-all').textContent = '目安どおりに決める（ネコポス ' + nn + '件・佐川急便 ' + (can.length - nn) + '件）';
     $('chk-all').onclick = function () { if (!confirm(can.length + '件の配送方法を、目安どおりに保存します。よろしいですか？')) return; run('保存しています。件数が多いと1分ほどかかります…', can.length + '件の配送方法を決めました。', ['saveMethods', can.map(function (p) { return { id: p.id, method: p.pack.method }; })]); };
-    $('chk').querySelector('ul').replaceChildren.apply($('chk').querySelector('ul'), ck.map(function (p) { return el('li', 'w', info(p, el('div', 's' + (p.pack.method ? '' : ' warn'), '目安：' + p.pack.label + (p.pack.method ? ' → ' + p.pack.method : '') + '　約' + p.pack.gross + 'g' + (p.check ? '' : '　いまの設定：' + p.method))), el('div', 'act', btn('ネコポス', function () { run('保存しています…', p.id + ' をネコポスにしました。', ['saveMethod', p.id, 'ネコポス']); }), btn('佐川急便', function () { run('保存しています…', p.id + ' を佐川急便にしました。', ['saveMethod', p.id, '佐川急便']); }))); }));
+    $('chk').querySelector('ul').replaceChildren.apply($('chk').querySelector('ul'), ck.map(function (p) { return el('li', 'w', info(p, el('div', 's' + (p.pack.method ? '' : ' warn'), '目安：' + p.pack.label + (p.pack.method ? ' → ' + p.pack.method : '') + '　約' + p.pack.gross + 'g' + (p.check ? '' : '　いまの設定：' + p.method))), el('div', 'act', p.pack.method !== 'ネコポス' ? null : btn('ネコポス', function () { run('保存しています…', p.id + ' をネコポスにしました。', ['saveMethod', p.id, 'ネコポス']); }), btn('佐川急便', function () { run('保存しています…', p.id + ' を佐川急便にしました。', ['saveMethod', p.id, '佐川急便']); }))); }));
     $('cars').replaceChildren.apply($('cars'), CARS.map(function (c) {
       var ps = open().filter(function (p) { return p.method === c.method && !p.check && ($('redo').checked || !p.csv); }), ng = [], ok = [];
       ps.forEach(function (p) { var w = c.check(p); if (w.length) ng.push([p, w]); else ok.push(p); });
