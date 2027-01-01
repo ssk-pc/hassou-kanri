@@ -3,7 +3,7 @@
  * このファイル1つを、スプレッドシートの「拡張機能」→「Apps Script」に貼り付けて使います。
  * 設定・文面・英語名は、すべてスプレッドシート側で変更できます。
  */
-const SHEET = { set: '設定・使い方', order: '購入情報入力', list: '発送一覧', input: '発送入力', item: '商品リスト', text: 'メール文面', en: '英語表記' };
+const SHEET = { set: '設定・使い方', order: '購入情報入力', list: '発送一覧', input: '発送入力', item: '商品リスト', text: 'メール文面', en: '英語表記', exportDocs: '海外発送書類管理', exportPick: '海外ピッキング・添付書類' };
 const TZ = 'Asia/Tokyo';
 const COL = { stamp: '追跡番号の入力日時', csv: '送り状CSV作成日時' };
 
@@ -36,7 +36,10 @@ function onEdit(e) {
 /* ---------- 発送作業の画面 ---------- */
 
 function pageData() {
-  const cfg = settings_(), en = dictionary_(), items = {}, dest = {}, lines = {}, input = {};
+  const cfg = settings_(), en = dictionary_(), items = {}, dest = {}, lines = {}, input = {}, docs = {};
+  // The documents and identities remain in the permissions-protected spreadsheet; no private URLs are in source code.
+  const book = SpreadsheetApp.getActive(), ext = book.getSheets().find(s => base_(s) === SHEET.exportDocs), pick = book.getSheets().find(s => base_(s) === SHEET.exportPick);
+  if (ext) table_(ext).forEach(r => { const id = String(r['発送ID（選択）'] || ''); if (id && !docs[id]) docs[id] = r; });
   table_(sheet_(SHEET.item)).forEach(r => { if (r['商品コード'] !== '') items[String(r['商品コード'])] = r; });
   table_(sheet_(SHEET.order)).forEach(r => {
     const no = String(r['注文番号＊']); if (!no) return;
@@ -54,10 +57,12 @@ function pageData() {
       name: String(r['氏名']).trim(), zip: String(r['郵便番号']).trim(), pref: s('都道府県＊／州'), addr: s('市区町村・番地＊'), bldg: s('建物名・部屋番号'),
       country: String(r['国']), tel: String(r['電話番号']).trim(), mail: String(r['メール']).trim(), qty: Number(r['点数']) || 0, lines: lines[id] || [], other: String(r['同じ方の別注文'] || ''),
       no: String(r['追跡番号'] || ''), date: ymd_(r['発送日']), mailed: stamp_(i['メール送信日時']), entered: stamp_(i[COL.stamp]), csv: stamp_(i[COL.csv]),
+      customs: r['配送方法'] === 'OCS' ? customs_(docs[id] || {}) : {},
       warn: i['追跡番号'] !== undefined && i['追跡番号'] !== '' && i['入力チェック'] !== 'OK' ? String(i['入力チェック'] || '') : ''
     };
   });
   return {
+    exportPick: pick ? book.getUrl().split('#')[0] + '#gid=' + pick.getSheetId() : '',
     today: ymd_(new Date()), title: SpreadsheetApp.getActive().getName(), parcels: parcels, live: cfg['送信モード'] === '本番', testTo: String(cfg['テスト送信先'] || ''), auto: autoOn_(), eta: ymd_(cfg['御朱印の入荷予定日（目安）']), arrived: ymd_(cfg['御朱印の入荷日']),
     cfg: {
       name: String(cfg['発送元（日本語）'] || ''), zip: String(cfg['発送元 郵便番号'] || ''), addr: String(cfg['発送元 住所'] || ''), tel: String(cfg['発送元 電話番号'] || ''),
@@ -68,7 +73,17 @@ function pageData() {
 }
 function line_(code, n, items, en, gift) {
   const p = items[code] || {}, a = String(p['商品'] || code), b = String(p['柄名'] || '');
-  return { code: code, name: a, design: b, en: en[a] ? en[a] + (en[b] ? ' - ' + en[b] : '') : '', qty: n, price: gift ? '' : Number(String(p['上代（円）'] || '').replace(/,/g, '')) || '', material: String(p['素材'] || ''), gift: gift, goshuin: p['区分'] === '御朱印' };
+  const raw = gift ? p['非売品 税関評価単価（USD）'] : p['海外販売価格（USD）'];
+  const priceUSD = positive_(raw);
+  const confirmed = String(p['HSコード確定（6桁）'] || '').trim();
+  return { code: code, name: a, design: b, en: String(p['輸出用英語品名'] || '') || (en[a] ? en[a] + (en[b] ? ' - ' + en[b] : '') : ''), qty: n, price: gift ? '' : positive_(p['上代（円）']), priceUSD: priceUSD, material: String(p['素材'] || ''), gift: gift, goshuin: p['区分'] === '御朱印',
+    origin: String(p['原産国 (COO)'] || ''), hs: /^\d{6}$/.test(confirmed) ? confirmed : '', hsCandidate: String(p['HSコード候補（未確定）'] || ''), net: positive_(p['単品正味重量(g)']),
+    report: String(p['試験報告書番号'] || ''), reportURL: String(p['検査・参考資料URL'] || ''), certURL: String(p['署名済・補足証明書URL'] || '')
+  };
+}
+function positive_(v) { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : ''; }
+function customs_(r) {
+  return { invoice:String(r['Commercial Invoice PDF URL'] || ''), packing:String(r['Packing List PDF URL'] || ''), other:String(r['検査/規制資料URL'] || ''), awb:String(r['OCS運送状URL'] || ''), proof:String(r['輸出証明・許可書URL'] || ''), terms:String(r['関税負担条件'] || ''), value:positive_(r['申告総額 USD（確認済）']), weight:positive_(r['梱包総重量(g)']), packs:positive_(r['梱包数（確認済）']), attached:String(r['付随書類の有無（確認済）'] || ''), importer:String(r['輸入者税番号等（必要時）'] || ''), status:String(r['書類準備状況'] || '') };
 }
 
 /** 追跡番号と発送日をまとめて登録する。登録した時刻が、翌朝のメール送信の基準になる */
@@ -426,9 +441,9 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
     { method: '佐川急便', title: '佐川急便（e飛伝Ⅲ）', file: '佐川_e飛伝3', need: function () { return D.cfg.sCode ? [] : ['お客様コード']; },
       check: function (p) { var o = home(p), a = cut(wide(p.pref + p.addr), wide(p.bldg)); if (a.join('').length < (wide(p.pref + p.addr) + wide(p.bldg)).length) o.push('住所が全角48文字を超えています'); if (wide(p.name).length > 32) o.push('氏名が長すぎます'); if (!/^[0-9A-Za-z-]{1,16}$/.test(p.id)) o.push('発送IDが半角英数16文字を超えています'); return o; },
       rows: function (ps, day) { return [S].concat(ps.map(function (p) { var a = cut(wide(p.pref + p.addr), wide(p.bldg)), n = wide(p.name), f = wide(D.cfg.addr), m = wide(D.cfg.name); return put(S, { 'お届け先電話番号': tel(p.tel), 'お届け先郵便番号': zip(p.zip), 'お届け先住所１': a[0], 'お届け先住所２': a[1], 'お届け先住所３': a[2], 'お届け先名称１': n.slice(0, 16), 'お届け先名称２': n.slice(16, 32), 'お客様管理番号': p.id, 'お客様コード': D.cfg.sCode, 'ご依頼主電話番号': tel(D.cfg.tel), 'ご依頼主郵便番号': zip(D.cfg.zip), 'ご依頼主住所１': f.slice(0, 16), 'ご依頼主住所２': f.slice(16, 32), 'ご依頼主名称１': m.slice(0, 16), 'ご依頼主名称２': m.slice(16, 32), '荷姿': '001', '品名１': wide(goods(p)).slice(0, 16), '出荷個数': '1', 'スピード指定': '000', 'クール便指定': '001', '出荷日': day.replace(/-/g, '') }); })); } },
-    { method: 'OCS', title: '海外（OCS）', file: 'OCS_送り状とインボイス', utf8: true, need: function () { return []; }, note: 'i-WiLLには取り込めません。画面への入力や、OCSへの依頼に使う一覧です。原産国、HSコード、非売品の申告単価は空欄なので、記入してから使ってください。',
+    { method: 'OCS', title: '海外（OCS）', file: 'OCS_送り状とインボイス', utf8: true, need: function () { return []; }, note: 'i-WiLLへの直接取込形式ではなく、入力・OCS依頼の参考一覧です。USD価格・原産国・確定HSと候補・重量・付随書類を出力します。実売額と無償品の税関評価・仕向国の規制を確認してください。',
       check: function (p) { var o = []; if (!p.name || !p.addr || !p.country) o.push('宛先が足りません'); if (!p.tel) o.push('電話番号がありません'); if (/[^\u0000-\u024f\u2010-\u2019]/.test(p.name + p.addr + p.bldg + p.pref)) o.push('宛先にローマ字以外の文字があります'); p.lines.forEach(function (l) { if (!l.en) o.push('英語名がありません: ' + l.name); }); return o; },
-      rows: function (ps, day) { return ['発送ID,発送日,荷受人 氏名,住所1（建物・部屋）,住所2（番地・市）,州・県,郵便番号,国,電話番号,メール,荷物の合計点数,品名（英語）,品名（日本語）,素材,数量,申告単価（JPY）,小計（JPY）,原産国,HSコード,備考'.split(',')].concat([].concat.apply([], ps.map(function (p) { var all = p.lines.reduce(function (n, l) { return n + l.qty; }, 0); return p.lines.map(function (l) { return [p.id, day, p.name, p.bldg, p.addr, p.pref, p.zip, p.country, p.tel, p.mail, all, l.en, l.name + ' ' + l.design, l.material, l.qty, l.price, l.price === '' ? '' : l.price * l.qty, '', '', l.gift ? '非売品（申告単価を記入）' : '']; }); }))); } }
+      rows: function (ps, day) { return ['発送ID,発送日,荷受人 氏名,住所1（建物・部屋）,住所2（番地・市）,州・県,郵便番号,国,電話番号,メール,荷物の合計点数,商品コード,品名（英語）,品名（日本語）,素材,数量,通貨,参考単価 USD,参考小計 USD,原産国,HSコード（確定）,HS候補（未確定）,単品正味重量(g),梱包総重量(g),梱包数,関税負担条件,実申告総額USD（発送ID単位・重複集計不可）,付随書類の有無（確認済）,試験報告書番号,輸入者税番号等（必要時）,書類準備状況,備考／要確認'.split(',')].concat([].concat.apply([], ps.map(function (p) { var all = p.lines.reduce(function (n, l) { return n + l.qty; }, 0), d = p.customs || {}; return p.lines.map(function (l) { var notes = [l.gift ? '無償品・税関評価・金額配分要確認' : '実売額要確認', !l.hs ? 'HS未確定' : '', !l.net ? '正味重量未入力' : '', !l.priceUSD ? '参考単価なし' : '', l.report ? '仕向国適合要確認' : ''].filter(Boolean).join('／'); return [p.id, day, p.name, p.bldg, p.addr, p.pref, p.zip, p.country, p.tel, p.mail, all, l.code, l.en, l.name + ' ' + l.design, l.material, l.qty, 'USD', l.priceUSD, l.priceUSD === '' ? '' : Math.round(l.priceUSD * l.qty * 100)/100, l.origin, l.hs, l.hsCandidate, l.net, d.weight, d.packs, d.terms, d.value, d.attached, l.report, d.importer, d.status, notes]; }); }))); } }
   ];
   function home(p) { var o = [], bad; if (!p.name) o.push('氏名がありません'); if (!p.pref || !p.addr) o.push('住所がありません'); if (!zip(p.zip)) o.push('郵便番号が7桁ではありません'); var t = tel(p.tel).replace(/-/g, ''); if (t.length < 10 || t.length > 11) o.push('電話番号を確認してください'); bad = lost(tidy(p.name + p.pref + p.addr + p.bldg)); if (bad.length) o.push('送り状に使えない文字: ' + bad.join(' ')); return o; }
   var cell = function (v) { return typeof v === 'string' && /^[=+@\t\r]/.test(v) && !/^\+[0-9 ()-]+$/.test(v) ? "'" + v : v; };
@@ -460,6 +475,19 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
   var open = function () { return D.parcels.filter(function (p) { return !p.no && p.status !== '入力不備' && early(p); }); };
   var item = function (p) { return p.lines.map(function (l) { return l.name + ' ' + l.design + '×' + l.qty; }).join('、'); };
   var info = function (p, extra) { return el('div', '', el('b', '', p.id + '　' + p.name), el('div', 's', item(p)), extra); };
+  function documentLinks(p) {
+    if (p.method !== 'OCS') return null;
+    var d = p.customs || {}, links = [], seen = {};
+    function append(label, url) {
+      if (!url || !/^https:\/\/(drive|docs)\.google\.com\//.test(url) || seen[url]) return;
+      seen[url] = true; var a = el('a', '', label); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; links.push(a, document.createTextNode('　'));
+    }
+    append('Invoice PDF', d.invoice); append('OCS運送状', d.awb); append('Packing List', d.packing);
+    p.lines.forEach(function (l) { append(l.name + '試験報告書', l.reportURL); append(l.name + '署名済補足証明', l.certURL); });
+    append('その他資料', d.other);
+    if (D.exportPick) append('発送IDで添付書類を確認・印刷', D.exportPick);
+    return el.apply(null, ['div', 's', '書類準備：' + (d.status || '要確認') + '　'].concat(links));
+  }
   function draw() {
     if (!D) return; $('all').hidden = false; $('ttl').textContent = '発送作業（' + D.title + '）'; if (!$('day').value) $('day').value = D.today;
     var st = D.parcels.filter(function (p) { return p.status === '入荷待ち'; }); $('stock').hidden = !st.length;
@@ -472,7 +500,7 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
       var pick = function () { return ok.filter(function (p) { return !off[p.id]; }); }, b = btn('', function () { make(c, pick()); }, true), miss = c.need();
       var label = function () { b.textContent = 'CSVをダウンロード（' + pick().length + '件）'; b.disabled = !pick().length; }; label();
       return el('div', 'car', el('h3', '', c.title), c.note ? el('p', 'mut', c.note) : null, miss.length ? el('p', 'warn', '「設定・使い方」に' + miss.join('と') + 'が入っていません。CSVは作れますが、送り状ソフトで補う必要があります。') : null, el('div', 'row', b),
-        el.apply(null, ['ul', ''].concat(ok.map(function (p) { var x = el('input'); x.type = 'checkbox'; x.checked = !off[p.id]; x.setAttribute('aria-label', p.id + 'をCSVに入れる'); x.onchange = function () { off[p.id] = !x.checked; label(); }; return el('li', '', info(p, p.csv ? el('div', 's', 'CSV作成済み ' + p.csv) : null), x); }), ng.map(function (q) { return el('li', '', info(q[0], el('div', 's bad', 'CSVに入りません：' + q[1].join('、')))); }))));
+        el.apply(null, ['ul', ''].concat(ok.map(function (p) { var x = el('input'); x.type = 'checkbox'; x.checked = !off[p.id]; x.setAttribute('aria-label', p.id + 'をCSVに入れる'); x.onchange = function () { off[p.id] = !x.checked; label(); }; return el('li', '', el('div', '', info(p, p.csv ? el('div', 's', 'CSV作成済み ' + p.csv) : null), documentLinks(p)), x); }), ng.map(function (q) { return el('li', '', info(q[0], el('div', 's bad', 'CSVに入りません：' + q[1].join('、')))); }))));
     }));
     var hs = open(), kept = {}; typed().forEach(function (r) { kept[r.id] = r.no; }); $('hand').replaceChildren.apply($('hand'), hs.length ? hs.map(function (p) {
       var x = el('input'), n = el('div', 's'); x.type = 'text'; x.inputMode = 'numeric'; x.autocomplete = 'off'; x.dataset.id = p.id; x.setAttribute('aria-label', p.id + 'の追跡番号'); x.placeholder = p.method + 'の番号';

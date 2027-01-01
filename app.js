@@ -10,7 +10,14 @@ function start(DATA) {
     onData(fn) { listeners.push(fn); fn(); },
   };
   dash.draw('title', (el) => { el.textContent = DATA.title; });
-  if (/^https:\/\/docs\.google\.com\//.test(DATA.sheet || '')) document.getElementById('gz-sheet').href = DATA.sheet;
+  if (/^https:\/\/docs\.google\.com\//.test(DATA.sheet || '')) {
+    document.getElementById('gz-sheet').href = DATA.sheet;
+    // Links are constructed only after the existing encrypted data is unlocked. No sheet ID or document URLs are published.
+    for (const [id, gid] of [['pk-export', 1863240103], ['pk-ocs-csv', 1863240104]]) {
+      const el = document.getElementById(id), u = new URL(DATA.sheet);
+      u.search = ''; u.hash = 'gid=' + gid; el.href = u.href; el.hidden = false;
+    }
+  }
   if (/^https:\/\/script\.google\.com\//.test(DATA.work || '')) { const w = document.getElementById('gz-work'); w.href = DATA.work; document.getElementById('work').hidden = false; }
 
 const $$ = (s) => document.querySelectorAll(s);
@@ -127,12 +134,14 @@ dash.onData(notes);
     const en = Object.fromEntries((DATA.english || []).map((r) => [r.ja, r.en]));
     const pos = Object.fromEntries(DATA.products.map((p, i) => [p.code, i])), prod = Object.fromEntries(DATA.products.map((p) => [p.code, p]));
     const parcel = Object.fromEntries(DATA.orders.map((o) => [o.id, o]));
+    const inspection = (l) => /マグカップ|タンブラー/.test(l.product || '');
+    const exportHint = (l) => inspection(l) ? '検査資料あり・要確認' : '';
     const day = DATA.sync[0] ? DATA.sync[0].today : '';
     const jp = (s) => s ? s.replace(/^(\d+)-0?(\d+)-0?(\d+)$/, '$1/$2/$3') : '';
     // 非売品も1行として数える
     const expand = (list) => list.flatMap((l) => [l, ...l.gifts.map((g) => ({ id: l.id, order: l.order, code: g, product: prod[g] ? prod[g].product : g, design: prod[g] ? prod[g].design : '', qty: l.qty, gift: true }))]);
     const merge = (list) => { const m = new Map(); list.forEach((l) => { const k = l.id + '|' + l.code; if (m.has(k)) m.get(k).qty += l.qty; else m.set(k, { ...l }); }); return [...m.values()].sort((a, b) => (pos[a.code] ?? 999) - (pos[b.code] ?? 999)); };
-    const target = () => { const ok = $('pk-all').checked ? ['発送待ち', '発送日前'] : ['発送待ち']; return DATA.lines.filter((l) => parcel[l.id] && ok.includes(parcel[l.id].status)); };
+    const target = () => { const ok = $('pk-all').checked ? ['発送待ち', '発送日前'] : ['発送待ち']; return DATA.lines.filter((l) => parcel[l.id] && ok.includes(parcel[l.id].status) && (!$('pk-sea').checked || parcel[l.id].area === '海外')); };
     const totals = () => {
       const m = new Map();
       merge(expand(target())).forEach((l) => { if (!m.has(l.code)) m.set(l.code, { ...l, qty: 0, to: [] }); const t = m.get(l.code); t.qty += l.qty; t.to.push(l.id + '×' + l.qty); });
@@ -150,7 +159,7 @@ dash.onData(notes);
         // 数量か配り先が変わったら、印は自動で外れる
         const sig = l.to.join('、'), on = marks[l.code] === sig;
         const box = h('input'); box.type = 'checkbox'; box.checked = on; box.setAttribute('aria-label', l.product + ' ' + l.design + 'を集めた');
-        const tr = h('tr', on ? 'on' : '', h('td', '', box), h('td', '', h('b', '', l.product), h('br'), l.design), h('td', 'n q', String(l.qty)), h('td', '', sig));
+        const tr = h('tr', on ? 'on' : '', h('td', '', box), h('td', '', h('b', '', l.product), h('br'), l.design, exportHint(l) && h('small', '', exportHint(l))), h('td', 'n q', String(l.qty)), h('td', '', sig));
         tr.onclick = () => { if (marks[l.code] === sig) delete marks[l.code]; else marks[l.code] = sig; save(); draw(); };
         return tr;
       }));
@@ -160,7 +169,7 @@ dash.onData(notes);
       const parcels = DATA.orders.filter((o) => o.order === order), sea = parcels.some((p) => p.area === '海外');
       const L = (ja, e) => sea ? [ja, h('small', '', e)] : [ja];
       const lines = merge(expand(DATA.lines.filter((l) => l.order === order)));
-      const name = (l) => { const a = [l.product, l.design].filter(Boolean).join('　'); return sea ? [a, h('small', '', [en[l.product] || l.product, en[l.design] || l.design].join(' - '))] : [a]; };
+      const name = (l) => { const a = [l.product, l.design].filter(Boolean).join('　'); return sea ? [a, h('small', '', [en[l.product] || l.product, en[l.design] || l.design].join(' - ')), exportHint(l) && h('small', '', exportHint(l))] : [a]; };
       const field = (ja, e, v) => h('div', 'f', h('span', '', ...L(ja, e)), h('b', '', ...[].concat(v || '')));
       // 商品と非売品を分けて数える。箱に入れる実際の数と合わせるため
       const count = (ls) => {
@@ -176,12 +185,13 @@ dash.onData(notes);
           h('h2', '', p.id, h('span', '', ...L('配送方法 ' + p.method, 'Carrier: ' + ({ 'ネコポス': 'Yamato Nekopos', '佐川急便': 'Sagawa Express' }[p.method] || p.method))), h('span', '', ...L('追跡番号 ' + (p.tracking || '＿＿＿＿＿＿＿＿'), 'Tracking No.')), p.shipped ? h('span', '', ...L('発送日 ' + jp(p.shipped), 'Shipped on')) : '', h('span', 'cnt', ...count(lines.filter((l) => l.id === p.id)).map((x, i) => i ? x : 'この荷物：' + x)), p.status === '入荷待ち' ? h('span', 'hold', ...L('入荷待ち（' + jp(p.start).replace(/^\d+\//, '') + 'ごろ）後日発送', 'Ships later')) : ''),
           table([L('確認', 'Check'), L('商品', 'Item'), L('商品コード', 'Code'), L('数量', 'Qty')], lines.filter((l) => l.id === p.id).map((l) => h('tr', '', h('td', 'c', '□'), h('td', '', ...name(l)), h('td', 'code', l.code), h('td', 'q', String(l.qty)))))
         )),
+        sea ? h('div', '', h('b', '', 'OCS海外発送：□ AWB　□ Invoice　□ 付随書類の確認'), h('small', '', '発送IDを「海外ピッキング・添付書類（SSK側）」で選択し、対象商品の試験報告書・補足証明書を開いて印刷。税関申告・添付内容は仕向国別に確認。')) : '',
         h('div', 'work', h('span', '', ...L('検品者 ＿＿＿＿＿＿', 'Checked by')), h('span', '', ...L('検品日 ＿＿＿＿＿＿', 'Date')), ...parcels.filter((p) => /未入力|ネコポス可否/.test(p.todo)).map((p) => h('span', '', '要確認：' + p.id + ' ' + p.todo.split('、').filter((x) => !/^発送待ち/.test(x)).join('、'))), parcels[0] && parcels[0].other ? h('span', '', '同じ方の別注文：' + parcels[0].other) : ''),
       ));
     };
     const listPage = () => h('div', 'a4', h('div', 'in',
       h('div', 'top', h('div', '', h('h1', '', '集品表')), h('div', 'from', jp(day) + ' 取り込み分')), h('p', '', $('pk-sum').textContent),
-      table(['集めた', '商品', '柄', '数量', '振り分け（発送ID×個数）'], totals().map((l) => h('tr', '', h('td', 'c', '□'), h('td', '', l.product), h('td', '', l.design), h('td', 'q', String(l.qty)), h('td', '', l.to.join('、')))))));
+      table(['集めた', '商品', '柄', '数量', '振り分け（発送ID×個数）'], totals().map((l) => h('tr', '', h('td', 'c', '□'), h('td', '', l.product, exportHint(l) && h('small', '', exportHint(l))), h('td', '', l.design), h('td', 'q', String(l.qty)), h('td', '', l.to.join('、')))))));
     // A4の1ページに収まるまで文字を小さくする。読めない大きさになる場合だけ次のページへ続ける
     const fit = (page, min) => { const box = page.firstChild; let s = 15; for (; s >= min; s -= 0.5) { box.style.fontSize = s + 'px'; if (box.offsetHeight <= page.clientHeight) return true; } page.classList.add('long'); box.style.fontSize = Math.max(min, 9) + 'px'; return false; };
     const print = (pages, title, min) => {
@@ -194,7 +204,7 @@ dash.onData(notes);
     $('pk-slips').onclick = () => print([...new Set(target().map((l) => l.order))].map(slip), '注文票_' + day, 6.5);
     $('pk-list').onclick = () => print([listPage()], '集品表_' + day, 8);
     $('pk-reset').onclick = () => { marks = {}; save(); draw(); };
-    $('pk-all').onchange = draw;
+    $('pk-all').onchange = $('pk-sea').onchange = draw;
     draw();
   }
 

@@ -130,10 +130,13 @@ body{background:#f1f5f9;color:#142942;font-family:system-ui,'Hiragino Sans',sans
 <p class="gz-sub">商品をまとめて集め、「振り分け」の発送IDごとに配ります。行を押すと、集めた印が付きます（この端末だけに残ります）。</p>
 <div class="gz-tools">
 <label class="gz-chk"><input type="checkbox" id="pk-all"> 発送日前の注文も含める（御朱印の入荷待ちは除く）</label>
+<label class="gz-chk"><input type="checkbox" id="pk-sea"> 海外のみ</label>
 <button type="button" id="pk-list">集品表を印刷</button>
 <button type="button" id="pk-slips">注文票をまとめて印刷</button>
 <button type="button" id="pk-reset">印を消す</button>
 </div>
+<p class="gz-sub">海外発送は発送IDごとに書類を確認し、必要なPDFを印刷してください。<br>
+<a id="pk-export" target="_blank" rel="noopener noreferrer" hidden>海外ピッキング・添付書類を開く</a>　<a id="pk-ocs-csv" target="_blank" rel="noopener noreferrer" hidden>OCS送り状CSV（確認用）を開く</a></p>
 <p class="gz-sub" id="pk-sum"></p>
 <table class="pk"><thead><tr><th>集めた</th><th>商品</th><th class="n">数量</th><th>振り分け</th></tr></thead><tbody id="pk-rows"></tbody></table>
 <p class="gz-sub">注文票は1注文につきA4で1枚です。氏名と宛先は載りません。必要なときは、スプレッドシートの「注文票（SSK側）」を印刷してください。</p>
