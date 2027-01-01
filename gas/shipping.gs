@@ -666,12 +666,13 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
     [['goods', '-A', 'グッズ便'], ['goshuin', '-B', '御朱印便']].forEach(function (g) {
       kinds.forEach(function (k) {
         var list = ps.filter(function (p) { return p.id.endsWith(g[1]) && k[1](p); }); if (!list.length) return;
-        var row = el('div', 'row'), noCsv = list.filter(function (p) { return !p.csv; }).length;
+        var row = el('div', 'row'), noCsv = list.filter(function (p) { return !p.csv; }).length, use = {};
+        list.forEach(function (p) { var k = p.pack.key ? p.pack.label : '大きい箱など（要確認）'; use[k] = (use[k] || 0) + 1; });
         for (var i = 0; i < list.length; i += size) (function (part, from) {
           var b = btn((from + 1) + '〜' + (from + part.length) + '件目を印刷（' + part[0].id + ' 〜 ' + part[part.length - 1].id + '）', function () { makePacket(part.map(function (p) { return p.id; }), g[0]); }, true);
           b.disabled = packetBusy; row.append(b);
         })(list.slice(i, i + size), i);
-        out.push(el('div', 'car', el('h3', '', g[2] + '　' + k[0] + '　' + list.length + '件'), noCsv ? el('p', 'warn', '送り状CSVをまだ作っていない荷物が' + noCsv + '件あります。') : null, row));
+        out.push(el('div', 'car', el('h3', '', g[2] + '　' + k[0] + '　' + list.length + '件'), el('p', 'mut', '使う梱包資材：' + Object.keys(use).sort().map(function (k) { return k + ' ' + use[k] + '枚'; }).join('、')), noCsv ? el('p', 'warn', '送り状CSVをまだ作っていない荷物が' + noCsv + '件あります。') : null, row));
       });
     });
     $('packet-go').replaceChildren.apply($('packet-go'), out.length ? out : [el('p', 'mut', 'いま印刷する荷物はありません。発送開始日前に準備するときは画面上の「発送開始日前の注文も含める」に印を付けてください。')]);
@@ -727,9 +728,12 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
       put(p.id, L, y + 84, 82, true, '', 560);
       var how = p.check ? 'ネコポス？ 佐川？' : p.method; if (draw) { ctx.strokeStyle = '#142323'; ctx.lineWidth = 4; ctx.strokeRect(R - 400, y + 20, 398, 74); } put(how, R - 201, y + 72, 42, true, '', 376, 'center');
       y += 148; put((p.to || '氏名なし') + ' 様', L, y, 42, true, '', 700); put((p.place || '') + '　計' + total + '点', R, y, 34, true, '', 400, 'right');
-      y += 52; put('資材：' + p.pack.label + (sea ? '　想定 ' + ((p.weight || p.pack.gross) / 1000).toFixed(2) + 'kg（要計量）' : ''), L, y, 32, true, p.pack.key ? '' : '#b3261e', p.pack.fragile ? 800 : W);
-      if (p.pack.fragile) { if (draw) { ctx.fillStyle = '#b3261e'; ctx.fillRect(R - 290, y - 36, 288, 48); } put('壊れ物注意', R - 146, y, 34, true, '#ffffff', 270, 'center'); }
-      y += 22;
+      // 梱包資材：記号を大きく、名前と品番を横に
+      y += 78; if (draw) { ctx.fillStyle = p.pack.key ? '#142323' : '#b3261e'; ctx.fillRect(L, y - 54, 68, 68); } put(p.pack.key || '？', L + 34, y, 54, true, '#ffffff', 60, 'center');
+      put('梱包資材' + (p.pack.code ? '　' + p.pack.code : '') + (sea ? '　想定 ' + ((p.weight || p.pack.gross) / 1000).toFixed(2) + 'kg（要計量）' : ''), L + 86, y - 30, 24, false, '#54605d', p.pack.fragile ? 720 : W - 90);
+      put(p.pack.key ? p.pack.label.slice(2) : p.pack.label, L + 86, y + 10, 38, true, p.pack.key ? '' : '#b3261e', p.pack.fragile ? 720 : W - 90);
+      if (p.pack.fragile) { if (draw) { ctx.fillStyle = '#b3261e'; ctx.fillRect(R - 290, y - 42, 288, 54); } put('壊れ物注意', R - 146, y - 2, 36, true, '#ffffff', 270, 'center'); }
+      y += 28;
     } else {
       put(sea ? '注文票 / Order Slip' : '注文票', L, y + 40, 42, true, '', 620); put(sender || '', R, y + 36, 26, false, '', 480, 'right');
       y += 84; put('注文番号' + (sea ? ' / Order No.' : '') + '：' + p.order + '　　発送ID' + (sea ? ' / Shipment ID' : '') + '：' + p.id + '　　合計' + (sea ? ' / Total' : '') + ' ' + total + '点', L, y, 26, false, '', W);
@@ -773,7 +777,7 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
     for (var kind of ['pick', 'slip']) {
       var k = fit(ctx, kind, 1754);
       if (k) { var one = page(); packetSheet(one, kind, p, 0, 1754, k, true, no, sender); await add(one); }
-      else await packetTable(pdf, kind === 'pick' ? 'ピッキングリスト（外に仮止め）' : p.method === 'OCS' ? '注文票 / Order Slip' : '注文票', (kind === 'pick' ? no + '　' + p.to + ' 様　' + p.method + '　' + p.missing.map(function (m) { return '不足：' + m; }).join('　') : sender) + (kind === 'slip' && p.later ? '\n【御朱印は別便でお届けします】ご注文の限定御朱印は、準備が整いしだい、後日あらためて発送いたします。' + (p.method === 'OCS' ? ' Your limited goshuin will be shipped separately at a later date.' : '') : '') + '\n発送ID：' + p.id + '　注文番号：' + p.order, ['商品', 'コード', '数量'], [744, 235, 125], p.lines.map(function (l) { return [(kind === 'pick' ? '□ ' : '') + l.name + ' ' + l.design + (l.gift ? '（非売品）' : '') + (kind === 'slip' && p.method === 'OCS' && l.en ? '\n' + l.en : ''), l.code, l.qty]; }));
+      else await packetTable(pdf, kind === 'pick' ? 'ピッキングリスト（外に仮止め）' : p.method === 'OCS' ? '注文票 / Order Slip' : '注文票', (kind === 'pick' ? no + '　' + p.to + ' 様　' + p.method + '　梱包資材：' + p.pack.label + (p.pack.fragile ? '　【壊れ物注意】' : '') + '　' + p.missing.map(function (m) { return '不足：' + m; }).join('　') : sender) + (kind === 'slip' && p.later ? '\n【御朱印は別便でお届けします】ご注文の限定御朱印は、準備が整いしだい、後日あらためて発送いたします。' + (p.method === 'OCS' ? ' Your limited goshuin will be shipped separately at a later date.' : '') : '') + '\n発送ID：' + p.id + '　注文番号：' + p.order, ['商品', 'コード', '数量'], [744, 235, 125], p.lines.map(function (l) { return [(kind === 'pick' ? '□ ' : '') + l.name + ' ' + l.design + (l.gift ? '（非売品）' : '') + (kind === 'slip' && p.method === 'OCS' && l.en ? '\n' + l.en : ''), l.code, l.qty]; }));
     }
   }
   async function makePacket(ids,group){
