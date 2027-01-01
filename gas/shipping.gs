@@ -61,6 +61,7 @@ function pageData() {
       warn: i['追跡番号'] !== undefined && i['追跡番号'] !== '' && i['入力チェック'] !== 'OK' ? String(i['入力チェック'] || '') : ''
     };
   });
+  parcels.forEach(p => { p.rule = docRule_(p.method, p.country, p.lines, cfg); });
   return {
     exportPick: pick ? book.getUrl().split('#')[0] + '#gid=' + pick.getSheetId() : '',
     today: ymd_(new Date()), title: SpreadsheetApp.getActive().getName(), parcels: parcels, live: cfg['送信モード'] === '本番', testTo: String(cfg['テスト送信先'] || ''), auto: autoOn_(), eta: ymd_(cfg['御朱印の入荷予定日（目安）']), arrived: ymd_(cfg['御朱印の入荷日']),
@@ -84,6 +85,27 @@ function line_(code, n, items, en, gift) {
 function positive_(v) { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : ''; }
 function customs_(r) {
   return { invoice:String(r['Commercial Invoice PDF URL'] || ''), packing:String(r['Packing List PDF URL'] || ''), other:String(r['検査/規制資料URL'] || ''), awb:String(r['OCS運送状URL'] || ''), proof:String(r['輸出証明・許可書URL'] || ''), terms:String(r['関税負担条件'] || ''), value:positive_(r['申告総額 USD（確認済）']), weight:positive_(r['梱包総重量(g)']), packs:positive_(r['梱包数（確認済）']), attached:String(r['付随書類の有無（確認済）'] || ''), importer:String(r['輸入者税番号等（必要時）'] || ''), status:String(r['書類準備状況'] || '') };
+}
+
+/* 添付資料の国別ルール。「設定・使い方」シートのA列に「試験報告書を付ける国」「試験報告書を付けない国」、B列に国名（カンマ区切り）を書くと、その指定を優先する */
+const COUNTRY_ALIAS = { usa: 'united states', us: 'united states', 'united states of america': 'united states', 'アメリカ': 'united states', '米国': 'united states', 'カナダ': 'canada', uk: 'united kingdom', 'イギリス': 'united kingdom', '英国': 'united kingdom', '台湾': 'taiwan', '臺灣': 'taiwan', 'taiwan, r.o.c.': 'taiwan', tw: 'taiwan', 'オランダ': 'netherlands', 'the netherlands': 'netherlands', 'ベルギー': 'belgium', 'フランス': 'france', 'ドイツ': 'germany', 'イタリア': 'italy', 'スペイン': 'spain', 'アイルランド': 'ireland', 'スウェーデン': 'sweden', '香港': 'hong kong', 'オーストラリア': 'australia', 'czech republic': 'czechia' };
+const EU = 'austria,belgium,bulgaria,croatia,cyprus,czechia,denmark,estonia,finland,france,germany,greece,hungary,ireland,italy,latvia,lithuania,luxembourg,malta,netherlands,poland,portugal,romania,slovakia,slovenia,spain,sweden'.split(',');
+function country_(v) { const k = String(v || '').normalize('NFKC').trim().toLowerCase().replace(/^u\.\s?(s\.?(\s?a\.?)?|k\.?)$/, m => m.replace(/[.\s]/g, '')).replace(/\s+/g, ' '); return COUNTRY_ALIAS[k] || k; }
+function docRule_(method, country, lines, cfg) {
+  if (method !== 'OCS') return { report: false, eu: false, note: '' };
+  const food = lines.filter(l => /マグカップ|タンブラー/.test(l.name)), name = String(country || '国名なし'), k = country_(country);
+  if (!food.length) return { report: false, eu: false, note: name + '：検査資料の対象商品なし' };
+  const eu = EU.includes(k) && food.some(l => /マグカップ/.test(l.name)), tail = eu ? '、EU適合宣言書が必要' : '';
+  const listed = key => String(cfg[key] || '').split(/[,、，\n]/).map(country_).filter(Boolean).includes(k);
+  if (listed('試験報告書を付ける国')) return { report: true, eu: eu, note: name + '：試験報告書あり（設定シートの指定）' + tail };
+  if (listed('試験報告書を付けない国')) return { report: false, eu: eu, note: name + '：試験報告書なし（設定シートの指定）' + tail };
+  if (k === 'taiwan') {
+    // 個人使用の免除：1品目1,000米ドル以下、かつ同じ規格4個以内。規格は安全側で商品名ごとに数え、価格が未入力なら付ける
+    const sum = {}; food.forEach(l => { const t = sum[l.name] = sum[l.name] || { n: 0, usd: 0, ok: true }; t.n += l.qty; t.usd += l.qty * (l.priceUSD || 0); if (!l.priceUSD) t.ok = false; });
+    if (Object.values(sum).every(t => t.ok && t.n <= 4 && t.usd <= 1000)) return { report: false, eu: false, note: name + '：試験報告書なし（個人使用の範囲）' };
+    return { report: true, eu: false, note: name + '：試験報告書あり（個人使用の範囲を超える可能性）' };
+  }
+  return { report: true, eu: eu, note: name + '：試験報告書あり' + tail };
 }
 
 // Read only PDFs whose links are already registered for this shipment in the private workbook.
@@ -117,16 +139,17 @@ function getPrintPacket(ids, group, includeEarly) {
     const s = byId.get(id);
     if (!s || !id.endsWith(suffix) || !['発送待ち'].concat(includeEarly ? ['発送日前'] : []).includes(s.status)) throw new Error('発送対象が変更されました。最新の内容に更新してから再実行してください。');
     if (s.lines.some(l => !l.gift && l.goshuin !== (group === 'goshuin'))) throw new Error('グッズ・御朱印便の区分を確認してください。');
-    const p = { id: s.id, order: s.order, method: s.method, lines: s.lines.map(l=>({code:l.code,name:l.name,design:l.design,en:l.en,qty:l.qty,gift:l.gift})), documents: [], missing: [], seen: new Set() };
+    const p = { id: s.id, order: s.order, method: s.method, lines: s.lines.map(l=>({code:l.code,name:l.name,design:l.design,en:l.en,qty:l.qty,gift:l.gift})), documents: [], missing: [], rule: s.rule.note, seen: new Set() };
     const sea = s.method === 'OCS', c = s.customs || {};
     if (sea) { readDoc(c.awb, 'OCS運送状', true, p); readDoc(c.invoice, 'Commercial Invoice', true, p); readDoc(c.packing, 'Packing List（必要時）', false, p); }
-    s.lines.forEach(l => {
+    // 試験報告書・証明書は、国別ルール（docRule_）で必要な海外便だけに付ける
+    if (s.rule.report) s.lines.forEach(l => {
       const drink = /マグカップ|タンブラー/.test(l.name);
       if (drink || l.reportURL) readDoc(l.reportURL, l.name + ' 試験報告書' + (l.report ? ' ' + l.report : ''), drink, p);
       if (l.certURL) readDoc(l.certURL, l.name + ' 署名済補足証明', false, p);
       else if (/タンブラー/.test(l.name)) readDoc('', l.name + ' 署名済補足証明', true, p);
     });
-    if (sea) readDoc(c.other, 'その他検査・通関資料（必要時）', false, p);
+    if (sea) readDoc(c.other, s.rule.eu ? 'EU適合宣言書（検査/規制資料URL欄）' : 'その他検査・通関資料（必要時）', s.rule.eu, p);
     delete p.seen;
     p.missing = [...new Set(p.missing)];
     return p;
@@ -429,7 +452,7 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
 
 
 <section id="packet-section"><h2>ピッキング・注文票・添付資料　一括印刷</h2>
-<p class="mut">グッズ便と御朱印便は別発送です。集品表（作業用）の後に、発送ID別の注文票（商品同封用）と登録済み原本PDFを順にまとめます。</p>
+<p class="mut">グッズ便と御朱印便は別発送です。集品表（作業用）の後に、発送ID別の注文票（商品同封用）と登録済み原本PDFを順にまとめます。試験報告書・証明書は海外便だけに付き、送り先の国で自動的に変わります。</p>
 <div class="row"><label>発送便 <select id="packet-group"><option value="goods">グッズ便（先行）</option><option value="goshuin">御朱印便（後日）</option></select></label>
 <label><input type="checkbox" id="packet-early"> 発送日前も含む</label><label><input type="checkbox" id="packet-sea"> 海外のみ</label></div>
 <div class="row"><button id="packet-all" type="button">全選択</button><button id="packet-none" type="button">全解除</button><span id="packet-count"></span></div>
@@ -567,7 +590,7 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
     var ps = packetCandidates();
     $('packet-ids').replaceChildren.apply($('packet-ids'), ps.length ? ps.map(function(p) {
       var x = el('input'); x.type = 'checkbox'; x.value = p.id; x.checked = ps.length<=100; x.onchange=packetCount;
-      var label = el('label','',x,' '+p.id+'　'+p.method+'　'+p.qty+'点'+(p.lines.some(function(l){return /マグカップ|タンブラー/.test(l.name);})?'　検査資料あり':''));
+      var label = el('label','',x,' '+p.id+'　'+p.method+'　'+p.qty+'点'+(p.rule.note?'　'+p.rule.note:''));
       label.style.display='block';label.style.padding='5px';return label;
     }) : [el('p','mut','この発送便に対象の荷物はありません。入荷待ちの御朱印は選択されません。')]);
     packetCount();
@@ -627,7 +650,7 @@ li b{font-size:16px}li .s{font-size:14px;color:var(--mut);overflow-wrap:anywhere
       // Validate original PDF pages before making the internal distribution sheet.
       for(var key of Object.keys(data.files)){try{parsed[key]=await Lib.load(packetBytes(data.files[key].b64));if(!parsed[key].getPageCount())throw Error('empty');}catch(e){parsed[key]=null;}}
       data.parcels.forEach(function(p){p.documents=p.documents.filter(function(d){if(parsed[d.key])return true;p.missing.push(d.label+'：原本PDFを読み込めません');return false;});p.missing.forEach(function(s){problems.push(p.id+'　'+s);});});
-      var manifest=data.parcels.filter(function(p){return p.documents.length||p.missing.length;}).map(function(p){return [p.id, p.documents.map(function(d){return d.label+' '+parsed[d.key].getPageCount()+'ページ';}).join('\n')||'なし',p.missing.join('\n')||'登録済資料を印刷'];});
+      var manifest=data.parcels.filter(function(p){return p.documents.length||p.missing.length;}).map(function(p){return [p.id+(p.rule?'\n'+p.rule:''), p.documents.map(function(d){return d.label+' '+parsed[d.key].getPageCount()+'ページ';}).join('\n')||'なし',p.missing.join('\n')||'登録済資料を印刷'];});
       if(manifest.length)await packetTable(pdf,'添付資料・仕分け表（作業用）','注文票のみ荷物に同封。検査資料・通関書類は発送IDごとに別管理。',['発送ID','今回印刷するPDF','不足・要確認'],[250,454,400],manifest);
       for(var p of data.parcels){
         var sea=p.method==='OCS', lineMap=new Map();
